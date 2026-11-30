@@ -5,6 +5,7 @@
 import type {
   AuthTokensResponse,
   AuthUser,
+  ChangePasswordRequest,
   CheckUserIdResponse,
   ClientCreateRequest,
   ClientDetailResponse,
@@ -107,8 +108,14 @@ export interface CkpApi {
   restoreSession(): Promise<AuthUser | null>;
   /** POST /v1/auth/logout — 실패해도 로컬 토큰은 지운다 */
   logout(): Promise<void>;
+  deleteAccount(): Promise<void>;
   /** GET /v1/auth/me */
   me(opts?: RequestOptions): Promise<MeResponse>;
+  /**
+   * POST /v1/auth/change-password → 204
+   * 400 VALIDATION_FAILED(fields) · 401 INVALID_CREDENTIALS(현재 비번 불일치, fields.currentPassword)
+   */
+  changePassword(body: ChangePasswordRequest, opts?: RequestOptions): Promise<void>;
 
   // ── 회원가입 ── (인증 불필요, 토큰을 발급·저장하지 않는다)
   /** GET /v1/auth/check-id?usrId= — 형식이 틀리면 400 VALIDATION_FAILED(fields.usrId) */

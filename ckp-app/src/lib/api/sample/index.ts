@@ -40,6 +40,7 @@ import {
   formatMobilePhone,
   normalizeUsrId,
   usrIdKey,
+  validatePassword,
   validateRegisterRequest,
   validateUsrId,
 } from '@/features/auth/signup-validation';
@@ -373,6 +374,14 @@ export function createSampleApi(options: SampleApiOptions): CkpApi {
       return currentUser ? clone(currentUser) : null;
     },
 
+    async deleteAccount() {
+      const user = requireUser();
+      const i = accounts.findIndex(a => a.user.usrId === user.usrId);
+      if (i >= 0) accounts.splice(i, 1);
+      currentUser = null;
+      await saveSession(null);
+    },
+
     async logout() {
       currentUser = null;
       await saveSession(null);
@@ -381,6 +390,26 @@ export function createSampleApi(options: SampleApiOptions): CkpApi {
     async me(opts) {
       await delay(opts?.signal);
       return { user: clone(requireUser()) };
+    },
+
+    async changePassword(body, opts) {
+      await delay(opts?.signal, 200, 400);
+      const user = requireUser();
+      const account = accounts.find(a => a.user.usrId === user.usrId);
+      if (!account) fail(401, 'UNAUTHORIZED', '계정을 찾을 수 없습니다.');
+      if (account.password !== body.currentPassword) {
+        fail(401, 'INVALID_CREDENTIALS', '현재 비밀번호가 올바르지 않습니다.', {
+          fields: { currentPassword: '현재 비밀번호가 올바르지 않습니다.' },
+        });
+      }
+      const pwErr = validatePassword(body.newPassword);
+      if (pwErr) fail(400, 'VALIDATION_FAILED', pwErr, { fields: { newPassword: pwErr } });
+      if (body.currentPassword === body.newPassword) {
+        fail(400, 'VALIDATION_FAILED', '새 비밀번호가 현재 비밀번호와 같습니다.', {
+          fields: { newPassword: '새 비밀번호가 현재 비밀번호와 같습니다.' },
+        });
+      }
+      account.password = body.newPassword;
     },
 
     // ── 회원가입 ── (로그인 없이 호출, 토큰 없음)

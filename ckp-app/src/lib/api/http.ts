@@ -249,6 +249,10 @@ export function createHttpApi(options: HttpApiOptions): CkpApi {
       return refreshed?.user ?? null;
     },
 
+    async deleteAccount() {
+      await request('/v1/auth/delete-account', { method: 'POST', body: { confirm: 'DELETE' } });
+    },
+
     async logout() {
       try {
         // native 는 쿠키가 없으므로 refresh 토큰을 본문으로 보내야 서버가 그 로그인을 폐기한다 (web 은 쿠키 ckp_rt)
@@ -266,6 +270,10 @@ export function createHttpApi(options: HttpApiOptions): CkpApi {
     },
 
     me: (opts) => request('/v1/auth/me', { signal: opts?.signal }),
+
+    async changePassword(body, opts) {
+      await request('/v1/auth/change-password', { method: 'POST', body, signal: opts?.signal });
+    },
 
     // 회원가입: Authorization 헤더·쿠키 없이 보내고, 성공해도 토큰을 저장하지 않는다(승인 대기 계정)
     checkUserId: (usrId, opts) =>

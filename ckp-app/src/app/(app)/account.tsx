@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 import Constants from 'expo-constants';
 import * as Linking from 'expo-linking';
+import { router } from 'expo-router';
 
 import {
   AppHeader,
@@ -19,6 +20,7 @@ import {
 } from '@/components/ui';
 import { signOutWarning } from '@/features/edi/draft/progress';
 import { ediDraftStore } from '@/features/edi/draft/store';
+import { getApi, getErrorMessage } from '@/lib/api';
 import { sampleSettings, useSampleSettings } from '@/lib/api/sample';
 import { useAuth, useDataSource, useMeta, type DataSourceKind } from '@/lib/auth';
 import { config } from '@/lib/config';
@@ -45,6 +47,24 @@ export default function AccountScreen() {
     } catch {
       toast.info('페이지를 열지 못했습니다. ckpno1.com에서 다시 시도하거나 peopleusdeveloper@gmail.com으로 문의해 주세요.');
     }
+  }
+
+  const [deleting, setDeleting] = useState(false);
+  async function deleteMyAccount() {
+    if (deleting) return;
+    const ok = await confirm({
+      title: '계정을 영구 삭제할까요?',
+      message: '계정 정보와 로그인 권한이 삭제되며 복구할 수 없습니다. 작성 중인 내용도 사라집니다. 정산 자료는 생성일부터 1년, EDI 사진은 등록일부터 6개월 동안 업무 확인을 위해 계정 식별 정보를 분리하여 보관한 후 삭제합니다.',
+      confirmText: '영구 삭제', tone: 'danger',
+    });
+    if (!ok) return;
+    setDeleting(true);
+    try {
+      await getApi().deleteAccount();
+      await signOut();
+      toast.info('계정이 영구 삭제되었습니다.');
+    } catch (error) { toast.error(getErrorMessage(error)); }
+    finally { setDeleting(false); }
   }
 
   async function logout() {
@@ -130,14 +150,26 @@ export default function AccountScreen() {
           </>
         ) : null}
 
+        <SectionTitle title="보안" />
+        <Card>
+          <Button
+            title="비밀번호 변경"
+            variant="secondary"
+            icon="lock-closed-outline"
+            fullWidth
+            disabled={signingOut || deleting}
+            onPress={() => router.push('/change-password')}
+          />
+        </Card>
+
         <SectionTitle title="개인정보 및 계정 관리" />
         <Card>
           <Button title="개인정보처리방침" variant="secondary" fullWidth onPress={() => void openPrivacyPage('privacy.html')} />
-          <Text variant="secondary" tone="secondary">계정과 관련 데이터의 삭제를 요청할 수 있습니다. 요청 방법과 처리 범위를 안내 페이지에서 확인해 주세요.</Text>
-          <Button title="계정 및 데이터 삭제 요청" variant="secondary" fullWidth onPress={() => void openPrivacyPage('delete-account.html')} />
+          <Text variant="secondary" tone="secondary">계정과 개인정보를 영구 삭제할 수 있습니다. 이메일이나 전화 요청 없이 처리됩니다. 정산 자료는 생성일부터 1년, EDI 사진은 등록일부터 6개월 보관 후 삭제됩니다.</Text>
+          <Button title="계정 영구 삭제" variant="secondary" fullWidth loading={deleting} disabled={signingOut} onPress={() => void deleteMyAccount()} />
         </Card>
 
-        <Button title="로그아웃" variant="secondary" icon="log-out-outline" fullWidth loading={signingOut} onPress={() => void logout()} />
+        <Button title="로그아웃" variant="secondary" icon="log-out-outline" fullWidth loading={signingOut} disabled={deleting} onPress={() => void logout()} />
       </View>
     </Screen>
   );

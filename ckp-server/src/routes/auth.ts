@@ -1,3 +1,4 @@
+import { deleteAccount, loginDeleted } from '../domain/users/deletion.js';
 /**
  * 인증 라우트 (/v1/auth) — DESIGN §2.1, §3.1, §5.4
  *   POST /login    AuthTokensResponse (web: refresh 는 httpOnly 쿠키 ckp_rt)
@@ -199,7 +200,7 @@ export default async function authRoutes(app: FastifyInstance, opts: RouteOption
       };
 
       const found = await findUserForLogin(db, usrId);
-      if (!found) {
+      if (!found || await loginDeleted(db, usrId, clock.now())) {
         await passwordStep(() => dummyVerify());
         recordFailure();
         throw new AppError('INVALID_CREDENTIALS');
@@ -295,8 +296,78 @@ export default async function authRoutes(app: FastifyInstance, opts: RouteOption
     return reply.status(204).send();
   });
 
+  // Signed-in users need only confirmation. Pending users can verify their existing credentials on the direct web page.
+  app.post('/delete-account', {
+    config: { rateLimit: { max: 5, timeWindow: 60_000 } },
+  }, async (request, reply) => {
+    const body = parseInput(z.object({
+      confirm: z.literal('DELETE'),
+      usrId: z.string().trim().min(1).max(100).optional(),
+      password: z.string().min(1).max(200).optional(),
+    }), request.body ?? {});
+    let id: string;
+    if (request.headers.authorization) {
+      await app.authenticate(request, reply);
+      id = requireUser(request).usrId;
+    } else {
+      if (!body.usrId || !body.password) throw new AppError('INVALID_CREDENTIALS');
+      const found = await findUserForLogin(db, body.usrId);
+      if (!found) { await passwordStep(() => dummyVerify()); throw new AppError('INVALID_CREDENTIALS'); }
+      const verified = await passwordStep(() => verifyPassword(body.password!, found.passwordHash));
+      if (!verified.ok) throw new AppError('INVALID_CREDENTIALS');
+      id = found.user.usrId;
+    }
+    await deleteAccount(db, id, clock.now(), Math.max(tokens.accessTtlSec, tokens.refreshTtlSec));
+    app.userStatusCache.invalidate(id);
+    clearRefreshCookie(reply);
+    return reply.status(200).send({ deleted: true, message: '계정이 영구 삭제되었습니다.' });
+  });
+
   // ── 내 정보 ──
   app.get('/me', { onRequest: app.authenticate }, async (request): Promise<MeResponse> => ({ user: requireUser(request) }));
+
+  // ── 비밀번호 변경 ──
+  // 회원가입과 같은 규칙 (4~64자, 앞뒤 공백 불가). 새 비번 저장은 bcrypt 로만.
+  const ChangePasswordSchema = z.object({
+    currentPassword: z.string({ error: '현재 비밀번호를 입력해 주세요.' }).min(1, '현재 비밀번호를 입력해 주세요.').max(200, '현재 비밀번호 형식이 올바르지 않습니다.'),
+    newPassword: z.string({ error: '새 비밀번호를 입력해 주세요.' }).superRefine((pw, ctx) => {
+      if (pw.length === 0) ctx.addIssue({ code: 'custom', message: '새 비밀번호를 입력해 주세요.' });
+      else if (pw !== pw.trim()) ctx.addIssue({ code: 'custom', message: '새 비밀번호 앞뒤에는 공백을 넣을 수 없습니다.' });
+      else if (pw.length < 4 || pw.length > 64) ctx.addIssue({ code: 'custom', message: '새 비밀번호는 4~64자로 입력해 주세요.' });
+    }),
+  });
+
+  app.post(
+    '/change-password',
+    {
+      config: { rateLimit: { max: 5, timeWindow: 60_000 } },
+      onRequest: app.authenticate,
+    },
+    async (request, reply) => {
+      const body = parseInput(ChangePasswordSchema, request.body ?? {});
+      if (body.currentPassword === body.newPassword) {
+        throw new AppError('VALIDATION_FAILED', '새 비밀번호가 현재 비밀번호와 같습니다.', {
+          fields: { newPassword: '새 비밀번호가 현재 비밀번호와 같습니다.' },
+        });
+      }
+      const me = requireUser(request);
+      const found = await findUserForLogin(db, me.usrId);
+      if (!found) throw unauthorized(AUTH_MESSAGES.userNotFound, 'USER_NOT_FOUND');
+
+      const verified = await passwordStep(() => verifyPassword(body.currentPassword, found.passwordHash));
+      if (!verified.ok) {
+        throw new AppError('INVALID_CREDENTIALS', '현재 비밀번호가 올바르지 않습니다.', {
+          status: 401,
+          fields: { currentPassword: '현재 비밀번호가 올바르지 않습니다.' },
+        });
+      }
+
+      const hashed = await passwordStep(() => hashPassword(body.newPassword));
+      await db.query('UPDATE public.sys_app_usr_mng SET usr_pwd = $1 WHERE usr_id = $2', [hashed, me.usrId]);
+      request.log.info({ usrId: me.usrId }, '비밀번호 변경');
+      return reply.status(204).send();
+    },
+  );
 
   // ── 회원가입 ──
   function ensureRegistrationEnabled(): void {

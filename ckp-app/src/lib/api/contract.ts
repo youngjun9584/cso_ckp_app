@@ -139,6 +139,16 @@ export interface MeResponse {
 
 // POST /v1/auth/logout → 204 (web 쿠키 삭제)
 
+/**
+ * POST /v1/auth/change-password (인증 필요) → 204
+ * 400 VALIDATION_FAILED(fields: currentPassword·newPassword) · 401 INVALID_CREDENTIALS(현재 비번 불일치)
+ */
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  /** 4~64자, 앞뒤 공백 불가. 서버는 bcrypt 로만 저장 */
+  newPassword: string;
+}
+
 // ─────────────────────────────── 회원가입 ───────────────────────────────
 // 기존 업무 방식(참고 Next.js·구 앱)과 동일하게 sys_app_usr_mng 에 승인 대기(apr_yn='N')로 등록한다.
 // 관리자가 기존 관리자 화면(앱 회원 관리)에서 승인(apr_yn='Y')해야 로그인할 수 있다. 가입 직후 토큰은 발급하지 않는다.
