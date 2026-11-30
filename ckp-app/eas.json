@@ -1,12 +1,17 @@
 {
   "cli": { "appVersionSource": "remote" },
   "build": {
+    "ios-simulator": {
+      "extends": "production",
+      "autoIncrement": false,
+      "ios": { "simulator": true }
+    },
     "preview": {
       "distribution": "internal",
       "environment": "preview",
       "env": {
         "EXPO_PUBLIC_API_MODE": "live",
-        "EXPO_PUBLIC_API_BASE_URL": "https://ckpno1.com"
+        "EXPO_PUBLIC_API_BASE_URL": "https://api.ckpno1.com"
       },
       "android": { "buildType": "apk" }
     },
@@ -15,9 +20,25 @@
       "environment": "production",
       "env": {
         "EXPO_PUBLIC_API_MODE": "live",
-        "EXPO_PUBLIC_API_BASE_URL": "https://ckpno1.com"
+        "EXPO_PUBLIC_API_BASE_URL": "https://api.ckpno1.com"
       }
     }
   },
-  "submit": { "production": {} }
+  "submit": {
+    "store": {
+      "android": {
+        "serviceAccountKeyPath": "/Users/apartmentary/Downloads/ckp-release-5eded72e935c.json",
+        "track": "production",
+        "releaseStatus": "draft"
+      }
+    },
+    "production": {
+      "ios": { "ascAppId": "6827014506" },
+      "android": {
+        "serviceAccountKeyPath": "/Users/apartmentary/Downloads/ckp-release-5eded72e935c.json",
+        "track": "internal",
+        "releaseStatus": "draft"
+      }
+    }
+  }
 }
