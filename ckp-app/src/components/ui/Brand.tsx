@@ -9,8 +9,8 @@ import { StyleSheet, View } from 'react-native';
 import { colors, spacing } from '@/theme';
 import { Text } from './Text';
 
-const FULL_RATIO = 376 / 426; // 가로/세로
-const SYMBOL_RATIO = 288 / 284;
+const FULL_RATIO = 1045 / 747; // 가로/세로 — logo_full.png 치수
+const SYMBOL_RATIO = 512 / 504; // logo_symbol.png 치수
 
 const logoFull = require('@/assets/images/logo_full.png') as number;
 const logoSymbol = require('@/assets/images/logo_symbol.png') as number;
