@@ -302,6 +302,8 @@ async function main(): Promise<void> {
   check(!!validateStep1({ client: null, memo: '' }, null, 500).client, '거래처 필수');
   check(!!validateStep1({ client: { idx: 1, name: 'A', selectable: false }, memo: '' }, '2026-08', 500).client, '승인 대기 거래처 선택 불가');
   check(!!validateStep1({ client: { idx: 1, name: 'A', selectable: true }, memo: 'x'.repeat(501) }, '2026-08', 500).memo, '메모 500자 초과');
+  check(!!validateStep1({ client: { idx: 1, name: 'A', selectable: true }, memo: '' }, '2026-08', 500, { registeredThisMonth: true }).client, '이번 달 등록 완료 거래처 선택 불가');
+  check(!validateStep1({ client: { idx: 1, name: 'A', selectable: true }, memo: '' }, '2026-08', 500, { registeredThisMonth: false }).client, '미등록 거래처는 선택 가능');
   check(leaveMessage({ client: null, memo: '', photos: [], phase: 'editing' }) === null, '빈 작성 → 이탈 확인 없음');
   check(leaveMessage({ client: null, memo: '', photos: [photo(1)], phase: 'submitting' })?.includes('업로드가 진행 중') === true, '업로드 중 이탈 문구');
 
@@ -391,8 +393,8 @@ async function main(): Promise<void> {
   });
   check(r3.kind === 'rejected' && r3.missingUploadIds.length === 1 && r3.missingUploadIds[0] === 'u-x', 'UPLOAD_NOT_FOUND → missing 목록');
   eq(
-    ['UPLOAD_NOT_FOUND', 'EDI_DISABLED', 'SCHEMA_NOT_READY', 'CLIENT_NOT_SELECTABLE', 'IDEMPOTENCY_CONFLICT', 'UPLOAD_ALREADY_USED', 'PHOTO_COUNT_OUT_OF_RANGE'].map(rejectAction),
-    ['reupload', 'back-to-step1', 'back-to-step1', 'back-to-step1', 'conflict', 'conflict', 'stay'],
+    ['UPLOAD_NOT_FOUND', 'EDI_DISABLED', 'SCHEMA_NOT_READY', 'CLIENT_NOT_SELECTABLE', 'IDEMPOTENCY_CONFLICT', 'UPLOAD_ALREADY_USED', 'PHOTO_COUNT_OUT_OF_RANGE', 'EDI_MONTH_ALREADY_REGISTERED'].map(rejectAction),
+    ['reupload', 'back-to-step1', 'back-to-step1', 'back-to-step1', 'conflict', 'conflict', 'stay', 'back-to-step1'],
     '확정 거절 처리 (409 충돌은 새 키 발급 없이 conflict)',
   );
 

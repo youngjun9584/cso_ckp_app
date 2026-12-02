@@ -1,7 +1,8 @@
 /**
  * EDI 제출 (DESIGN §2.5, §3.3, §3.4, §5.7)
  *  한 트랜잭션: advisory lock(사용자+Idempotency-Key) → 재요청 확인(같은 해시 → 기존 결과, 다르면 409)
- *  → is_edi 재확인 → 거래처 소유·선택 가능 → 업로드 FOR UPDATE(소유·PENDING)
+ *  → is_edi 재확인 → 거래처 소유·선택 가능 → 거래처·당월 advisory lock → 당월 유효 사진이 남아 있으면 409(월 중복, month-status.ts)
+ *  → 업로드 FOR UPDATE(소유·PENDING)
  *  → edi 행을 seq 순서대로 한 행씩 INSERT(idx 오름차순 = 사진 순서) → 제출 건·사진 순번 → 업로드 USED.
  */
 import { createHash, randomUUID } from 'node:crypto';
@@ -11,12 +12,13 @@ import type { RouteDeps } from '../../app.js';
 import type { EdiMonthLabel, EdiSubmissionDetail } from '../../contract.js';
 import type { Queryable } from '../../db/pool.js';
 import { AppError } from '../../lib/errors.js';
-import { ediMonthLabelForYm, isValidYm, nowKst, todayKst } from '../../lib/kst.js';
+import { currentYmKst, ediMonthLabelForYm, isValidYm, nowKst, todayKst } from '../../lib/kst.js';
 import { EDI_MAX_PHOTOS, EDI_MEMO_MAX_LENGTH, EDI_MIN_PHOTOS } from '../../lib/limits.js';
 import { optionalText, parseInput } from '../../lib/validation.js';
 import { matchManagers } from '../../services/managers.js';
 import { awsUrlMaxLength, isUuid, normalizeUuid, type PhotoUrlSigner } from './common.js';
 import { loadAppSubmission, publicDetail } from './history.js';
+import { assertClientNotRegisteredThisMonth, lockClientMonth } from './month-status.js';
 import { assertEdiEnabled } from './status.js';
 
 // ───────────────────────── 입력 검증 ─────────────────────────
@@ -211,6 +213,13 @@ export async function createSubmission(
     }
 
     const client = await assertClientSelectable(q, deps, usrId, input.clientIdx);
+
+    // 거래처별 당월 1회: 두 기기가 다른 Idempotency-Key 로 동시에 보내도 잠금 뒤 재집계로 하나만 통과한다.
+    // 기존 성공 요청의 재전송은 위에서 먼저 replayed 로 돌려보냈으므로 여기에 오지 않는다.
+    const regYm = currentYmKst(now);
+    await lockClientMonth(q, client.idx, regYm);
+    await assertClientNotRegisteredThisMonth(q, capabilities, usrId, client.idx, regYm);
+
     const uploads = await lockUploads(q, usrId, input.uploadIds);
 
     const ediIdxs: number[] = [];

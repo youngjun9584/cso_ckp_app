@@ -2,6 +2,8 @@
 export { EdiThumb } from './EdiThumb';
 export type { EdiThumbProps } from './EdiThumb';
 export { memoPreview, photoCountText, submittedAtText, targetMonthLong, targetMonthShort } from './format';
+export { EdiHistoryList } from './HistoryList';
+export type { EdiHistoryListProps } from './HistoryList';
 export { useCurrentKstMonth, useExpiredImageRefetch } from './hooks';
 export { MonthNavigator } from './MonthNavigator';
 export { PhotoGrid, canViewPhoto } from './PhotoGrid';

@@ -57,7 +57,7 @@ beforeAll(async () => {
   t = await createTestApp({ now: NOW, env: { LEGACY_IMAGE_URL_PREFIXES: LEGACY_PREFIX } });
   uploadIds = await uploadMany(t, 'ckp_demo', 3);
   submission = await submitOk(t, 'ckp_demo', {
-    clientIdx: await clientIdx(t, 'ckp_demo', '서울튼튼내과의원'),
+    clientIdx: await clientIdx(t, 'ckp_demo', '새봄산부인과의원'), // 서울튼튼은 시드 이전 방식 3장이 오늘 등록분(당월 1회 규칙)
     targetYm: '2026-08',
     photos: photosOf(uploadIds),
   });

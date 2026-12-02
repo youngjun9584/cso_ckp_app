@@ -209,6 +209,10 @@ Quill 의 `ql-align-center|right|justify` class 는 `style="text-align:..."` 로
   create_at·reg_ymd KST 1회 계산 → seq 순서대로 edi INSERT RETURNING idx → submission/photo INSERT → uploads USED → COMMIT → 201.
 - `GET /v1/edi/submissions?ym=`: 등록월(reg_ymd, KST) 기준. 앱 제출 건(submission 테이블, `usr_id` 기준 — 거래처 소유자가 바뀌어도 내역 유지) + **이전 방식 등록분**(같은 `edi.user_id`, 해당 월, `COALESCE(is_copy,false)=false`(관리자 복사본 제외), submission_photo 에 없는 edi 행)을 `(hospital_name, month, create_at, reg_ymd)` 로 묶은 legacy 그룹을 합쳐 최신순. legacy id = `legacy-` + sha1(user|hospital|month|create_at|reg_ymd) 앞 24자, 상세 조회 시 같은 규칙으로 다시 찾는다(idx 오름차순).
 - `GET /v1/edi/submissions/:id`: 사진 seq 순. edi 행이 없으면 missing. 현재 `edi.aws_url` 기준으로 이미지 서명 URL 생성.
+- `GET /v1/edi/client-status` (domain/edi/month-status.ts): 당월(KST `reg_ymd` 월) 거래처별 등록 현황 — 로그인 사용자의 거래처 전체(페이지 없음) + 요약(등록 대상 total/registered/unregistered, 비대상 excluded).
+  **거래처 식별**: 앱 제출 건은 `ckp_app_edi_submission.client_idx`(제출 사용자 무관 → 같은 달 인계돼도 이전 담당자 사진이 '등록 완료'로 집계, 상세·내역은 열리지 않음), 이전 방식 등록분은 같은 `edi.user_id` + 정규화(공백·대소문자)한 `hospital_name` = 거래처명. 다른 담당자의 이전 방식 행은 이름만으로 맞추지 않는다. 거래처 삭제 후 재등록(idx 변경)·사업자번호로는 잇지 않는다.
+  **유효 사진**: edi 행이 실제로 남아 있고(삭제요청 포함) `reg_ymd` 당월, `COALESCE(is_copy,false)=false`. 1장 이상이면 registered. 제출 헤더·photo_count 는 보지 않는다(관리자가 마지막 행을 지우면 즉시 미등록 → 재등록 가능). 한 SQL 로 집계(거래처별 호출 없음).
+  **제출 차단**: `POST /v1/edi/submissions` 트랜잭션에서 재요청 확인(replayed) → is_edi → 거래처 확인 뒤 `pg_advisory_xact_lock('ckp-edi-client-month:'||client_idx||':'||ym)` → 같은 집계로 당월 유효 사진이 있으면 409 `EDI_MONTH_ALREADY_REGISTERED`(details clientIdx/ym/photoCount). 마이그레이션·UNIQUE 제약 없음.
 - `GET /v1/files/:token`: 토큰(HMAC-SHA256, 만료 1시간, payload {k:'u'|'e', id, v:'thumb'|'full', u:usrId})을 검증 →
   'u' = 업로드 원장의 object/thumb 키를 저장소에서 읽어 전송. 'e' = edi 행(소유 확인) → aws_url 이 앱 저장소 키면 저장소에서, `LEGACY_IMAGE_URL_PREFIXES` 로 시작하는 https 면 서버가 가져와 전달(10MB·10초 제한), `edi_image`(data URL bytea)면 디코드해 전달, 그 외 404.
   응답 `Cache-Control: private, max-age=3600`, `Content-Type: image/jpeg` 등.
@@ -231,7 +235,7 @@ signup.tsx                  회원가입(가입 신청) — 공개 화면. featu
 (app)/home/_layout.tsx      Stack  ─ index.tsx(첫 화면, 홈 · 메인 메뉴)
 (app)/medicines/_layout.tsx Stack  ─ index.tsx(목록·검색) · [code].tsx(상세)
 (app)/notices/_layout.tsx   Stack  ─ index.tsx · [idx].tsx
-(app)/edi/_layout.tsx       Stack  ─ index.tsx(등록 내역, "새 EDI 등록" 버튼) · new.tsx(3단계 등록) · [id].tsx(제출 건 상세)
+(app)/edi/_layout.tsx       Stack  ─ index.tsx(상단 탭: 당월 거래처 현황 | 등록 내역, "새 EDI 등록" 버튼) · new.tsx(3단계 등록) · [id].tsx(제출 건 상세)
 (app)/clients/_layout.tsx   Stack  ─ index.tsx · new.tsx(등록) · [idx].tsx(상세)
 (app)/account.tsx           계정(보조 화면, 탭 아님): 사용자 정보, 연결 서버/모드, 로그아웃 — 헤더 우측 아이콘/사이드바 하단에서 진입
 (app)/manual/_layout.tsx    메뉴얼(보조 화면, 탭 아님) Stack ─ index.tsx(화면별 목록) · [page].tsx(스크린샷 + 설명). features/manual/pages.ts 가 내용·스크린샷(assets/manual) 보유.
@@ -279,7 +283,9 @@ ModeBanner(샘플 모드/개발 서버 표시), FormScroll(KeyboardAvoidingView 
 - **공지사항**: 중요 공지 상단 고정(중요 배지 accent), 제목·작성일. 제목 검색. 상세: 제목, 작성일, 작성자, 본문 HTML(@native-html/render, 이미지 폭 맞춤, 링크는 https/mailto/tel 만 열기), 첨부 없으면 영역 숨김.
 - **거래처**: 목록(이름, 승인 배지: 승인대기 accent / 승인 success, 대표자·주소·전화), 검색, "거래처 등록" 버튼. 등록 폼: 필수 `*` 표시, 입력란 아래 오류, 사업자번호 자동 하이픈·blur 시 중복/유효성 확인, 연락처 자동 하이픈, 저장 버튼 하단 고정(키보드 위).
   등록 성공 → 상세로 이동 + "등록되었습니다. 관리자 승인 후 EDI 등록에 사용할 수 있습니다." (승인 필요 설정일 때). 상세: 모든 값 + "이 거래처로 EDI 등록" 버튼(선택 가능할 때).
-- **EDI 등록 내역**(EDI 탭 첫 화면): 등록월 이동(◀ 2026년 9월 ▶), 제출 건 카드(거래처, 대상월 라벨, 사진 N장, 등록 시각, 상태 요약 배지, 첫 사진 썸네일). 상세: 요약 + 사진 그리드(seq 배지 1..N, 서버 순서 그대로) + 확대 보기.
+- **EDI 당월 거래처 현황**(EDI 탭 첫 화면, features/edi/status): "6월 EDI 등록현황 · 전체 N곳 / 등록 완료 N곳 / 미등록 N곳"(서버 요약 그대로, 검색·필터는 화면에서만) + 전체/미등록/등록 완료 필터 + 거래처명 검색 + 행별 상태 텍스트. 미등록 행 [등록하기] → `/edi/new?clientIdx=&clientName=`(초안 처리는 §7 규칙). 화면 재진입·앱 복귀·당겨서 새로 고침·제출 성공 뒤 서버를 다시 읽는다(staleTime 0). 조회 실패는 오류 화면(미등록으로 표시하지 않음).
+- **EDI 등록 내역**(EDI 탭 두 번째 탭): 등록월 이동(◀ 2026년 9월 ▶), 제출 건 카드(거래처, 대상월 라벨, 사진 N장, 등록 시각, 상태 요약 배지, 첫 사진 썸네일). 상세: 요약 + 사진 그리드(seq 배지 1..N, 서버 순서 그대로) + 확대 보기.
+- **새 EDI 등록 1단계**: ClientPicker 는 승인 대기(기존 문구)와 이번 달 등록 완료('이번 달 EDI가 이미 등록된 거래처입니다.')를 각각 다른 사유로 표시·차단. 전체 차단 스위치는 상단 경고. 현황 조회 실패 시에는 막지 않고 서버 제출 검증에 맡긴다. 409 EDI_MONTH_ALREADY_REGISTERED 는 1단계로 복귀 + 현황 새로 고침.
 - **EDI 새 등록** — §7.
 
 ## 7. EDI 사진 등록 흐름 (가장 중요)

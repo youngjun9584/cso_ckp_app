@@ -1,8 +1,10 @@
 /**
  * 1단계 기본 정보: 거래처(내 거래처, 선택 불가 항목은 흐리게) · 대상 연월(month-options, 기본 당월). 메모 입력란은 제거됨(memo 는 항상 빈 문자열).
  * EDI 가 관리자에 의해 막혀 있으면 경고를 보여주고 다음 단계로 갈 수 없다.
+ * 거래처별 당월 1회: 당월 현황(client-status)에서 '등록 완료'인 거래처는 선택기에서 이유와 함께 막고, 이미 고른 거래처면 다음 단계로 못 간다.
+ * 현황 조회에 실패하면 막지 않는다(서버가 제출 때 다시 확인) — 실패를 '미등록'으로 보지 않는다.
  */
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { useShallow } from 'zustand/react/shallow';
@@ -16,6 +18,7 @@ import { hasErrors, validateStep1 } from '../draft/progress';
 import { useEdiDraft } from '../draft/store';
 import { MonthOptions } from './MonthOptions';
 import { Notice } from './Notice';
+import { MONTH_REGISTERED_PICKER_MESSAGE, statusByClient, useEdiClientMonthStatus } from '../status';
 import { useEdiMonthOptions, useEdiStatus } from './queries';
 import { StepFooterRow } from './StepFooter';
 import { StepScaffold } from './StepScaffold';
@@ -38,7 +41,12 @@ export function StepBasic() {
   const locked = phase !== 'editing';
   const status = useEdiStatus();
   const months = useEdiMonthOptions();
+  const monthStatus = useEdiClientMonthStatus();
   const [attempted, setAttempted] = useState(false);
+
+  const monthByClient = useMemo(() => statusByClient(monthStatus.data), [monthStatus.data]);
+  const isRegisteredThisMonth = (idx: number) => monthByClient.get(idx)?.state === 'registered';
+  const registeredThisMonth = !!client && isRegisteredThisMonth(client.idx);
 
   // 주소 파라미터로 들어온 거래처는 선택 가능 여부를 모른다 → 상세 조회로 확인
   const needsCheck = !!client && client.selectable === null;
@@ -56,7 +64,7 @@ export function StepBasic() {
   const effectiveYm = storedValid ? targetYm : defaultYm;
   const monthChanged = !!targetYm && options.length > 0 && !storedValid;
 
-  const errors = validateStep1({ client: client ? { ...client, selectable } : null, memo }, effectiveYm, limits.memoMaxLength);
+  const errors = validateStep1({ client: client ? { ...client, selectable } : null, memo }, effectiveYm, limits.memoMaxLength, { registeredThisMonth });
   const disabledByStatus = status.data?.enabled === false;
   const ready = !!status.data?.enabled && options.length > 0;
 
@@ -115,9 +123,19 @@ export function StepBasic() {
           required
           value={client ? { idx: client.idx, name: client.name } : null}
           onChange={(c) => setClient({ idx: c.idx, name: c.name, selectable: c.selectableForEdi })}
-          error={attempted || selectable === false ? errors.client : null}
+          unavailableReason={(c) => (isRegisteredThisMonth(c.idx) ? MONTH_REGISTERED_PICKER_MESSAGE : null)}
+          error={attempted || selectable === false || registeredThisMonth ? errors.client : null}
           disabled={locked}
         />
+        {monthStatus.isError ? (
+          <Text variant="caption" tone="warning">
+            이번 달 등록 현황을 확인하지 못했습니다. 이미 등록한 거래처는 등록 단계에서 서버가 다시 확인합니다.
+          </Text>
+        ) : monthStatus.data ? (
+          <Text variant="caption" tone="secondary">
+            이번 달 등록 완료 {monthStatus.data.summary.registered}곳 · 미등록 {monthStatus.data.summary.unregistered}곳 — 거래처당 한 달에 한 번만 등록할 수 있습니다.
+          </Text>
+        ) : null}
         {needsCheck && clientCheck.isPending ? (
           <Text variant="caption" tone="secondary">
             거래처 정보를 확인하는 중입니다…

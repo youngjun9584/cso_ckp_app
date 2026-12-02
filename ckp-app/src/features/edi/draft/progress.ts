@@ -76,14 +76,19 @@ export interface Step1Errors {
   memo?: string;
 }
 
+export const CLIENT_REGISTERED_THIS_MONTH_MESSAGE =
+  '이번 달 EDI가 이미 등록된 거래처입니다. 다른 거래처를 선택하거나, 등록한 사진이 모두 삭제된 뒤 다시 등록해 주세요.';
+
 export function validateStep1(
   draft: Pick<DraftData, 'client' | 'memo'>,
   targetYm: string | null,
   memoMaxLength: number,
+  options: { registeredThisMonth?: boolean } = {},
 ): Step1Errors {
   const errors: Step1Errors = {};
   if (!draft.client) errors.client = '거래처를 선택해 주세요.';
   else if (draft.client.selectable === false) errors.client = '관리자 승인 전인 거래처는 EDI 등록에 사용할 수 없습니다. 다른 거래처를 선택해 주세요.';
+  else if (options.registeredThisMonth) errors.client = CLIENT_REGISTERED_THIS_MONTH_MESSAGE;
   if (!targetYm) errors.targetYm = '대상 연월을 선택해 주세요.';
   if (draft.memo.length > memoMaxLength) errors.memo = `메모는 ${memoMaxLength}자 이하로 입력해 주세요.`;
   return errors;

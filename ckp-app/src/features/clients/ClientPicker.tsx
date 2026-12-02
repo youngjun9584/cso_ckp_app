@@ -3,6 +3,7 @@
  *   <ClientPicker value={draft.client} onChange={(c) => setClient({ idx: c.idx, name: c.name })} />
  * - 입력란 모양의 버튼을 누르면 검색 가능한 목록(모바일 전체 화면 / 넓은 웹 가운데 대화상자)이 열린다.
  * - EDI 에 쓸 수 없는 거래처(selectableForEdi=false)는 흐리게 표시하고 이유를 보여주며 선택할 수 없다.
+ * - 호출 측이 unavailableReason 으로 추가 사유(예: 이번 달 EDI 등록 완료)를 주면 같은 방식으로 표시·차단한다. 승인 대기 사유가 먼저다.
  */
 import { useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
@@ -38,6 +39,8 @@ export interface ClientPickerProps {
   onChange: (client: ClientSummary) => void;
   /** 선택할 수 없는 거래처 아래에 보여줄 이유 (기본: 승인 대기 → '관리자 승인 후 EDI 등록에 사용할 수 있습니다.') */
   disabledReasonText?: string;
+  /** 선택 가능한 거래처에 추가로 적용할 선택 불가 사유 (null 이면 선택 가능). 예: 이번 달 EDI 등록 완료 */
+  unavailableReason?: (client: ClientSummary) => string | null;
   /** 입력란 위 라벨 (기본 '거래처'). 빈 문자열이면 라벨 없음 */
   label?: string;
   required?: boolean;
@@ -51,6 +54,7 @@ export function ClientPicker({
   value,
   onChange,
   disabledReasonText,
+  unavailableReason,
   label = '거래처',
   required,
   error,
@@ -128,6 +132,7 @@ export function ClientPicker({
         visible={open}
         selectedIdx={value?.idx ?? null}
         disabledReasonText={disabledReasonText}
+        unavailableReason={unavailableReason}
         onSelect={select}
         onClose={() => setOpen(false)}
       />
@@ -139,11 +144,12 @@ interface ClientPickerModalProps {
   visible: boolean;
   selectedIdx: number | null;
   disabledReasonText?: string;
+  unavailableReason?: (client: ClientSummary) => string | null;
   onSelect: (client: ClientSummary) => void;
   onClose: () => void;
 }
 
-function ClientPickerModal({ visible, selectedIdx, disabledReasonText, onSelect, onClose }: ClientPickerModalProps) {
+function ClientPickerModal({ visible, selectedIdx, disabledReasonText, unavailableReason, onSelect, onClose }: ClientPickerModalProps) {
   const wide = useIsWide();
   const insets = useSafeAreaInsets();
   const features = useFeatures();
@@ -245,7 +251,7 @@ function ClientPickerModal({ visible, selectedIdx, disabledReasonText, onSelect,
           <PickerRow
             client={item}
             selected={item.idx === selectedIdx}
-            reason={unselectableReason(item, disabledReasonText)}
+            reason={unselectableReason(item, disabledReasonText) ?? unavailableReason?.(item) ?? null}
             onPress={() => onSelect(item)}
           />
         )}

@@ -1,9 +1,11 @@
 /**
  * EDI 제출 (DESIGN §2.5, §3.3, §3.4, §5.7, §5.8)
  * 시계: 2026-09-30 15:30 UTC = 2026-10-01 00:30 KST → 대상 월 당월 2026-09 / 전월 2026-08 / 전전월 2026-07, reg_ymd 2026-10-01
+ * 거래처별 당월 1회 규칙(month-status.ts) 때문에 테스트마다 ckp_demo 의 이번 달(2026-10) edi 행·제출 건을 비운다
+ * (시드의 서울튼튼내과의원 이전 방식 3장도 오늘 등록분이라 함께 지운다). 월 중복 자체는 edi-month-status.test.ts 에서 확인한다.
  */
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { EdiStatusResponse, EdiSubmissionCreateResponse } from '../src/contract.js';
 import { createTestApp, type TestContext } from './helpers.js';
 import { clientIdx, count, errorOf, photosOf, submitOk, submitRaw, uploadMany, uploadOk, uploadRaw } from './edi-fixtures.js';
@@ -17,6 +19,7 @@ let seoul: number; // 승인된 거래처
 let unsetClient: number; // approval = null
 let pendingClient: number; // approval = false
 let otherUsersClient: number; // ckp_md5 소유
+let md5Seoul: number; // ckp_md5 소유, 이번 달 등록 없음
 
 beforeAll(async () => {
   t = await createTestApp({ now: NOW });
@@ -24,6 +27,12 @@ beforeAll(async () => {
   unsetClient = await clientIdx(t, 'ckp_demo', '유성온천내과');
   pendingClient = await clientIdx(t, 'ckp_demo', '참편한통증의학과');
   otherUsersClient = await clientIdx(t, 'ckp_md5', '청주바른내과');
+  md5Seoul = await clientIdx(t, 'ckp_md5', '서울튼튼내과의원');
+});
+
+beforeEach(async () => {
+  await t.db.query("DELETE FROM public.ckp_app_edi_submission WHERE usr_id = 'ckp_demo'");
+  await t.db.query("DELETE FROM public.edi WHERE user_id = 'ckp_demo' AND reg_ymd >= '2026-10-01'::date");
 });
 
 afterAll(async () => {
@@ -365,14 +374,25 @@ describe('POST /v1/edi/submissions — 중복 방지 (Idempotency-Key)', () => {
     expect(await count(t, 'SELECT count(*) AS n FROM public.ckp_app_edi_submission WHERE idempotency_key = $1', [key])).toBe(1);
   });
 
-  it('다른 키로 같은 사진을 동시에 제출하면 한 건만 성공하고 나머지는 409 UPLOAD_ALREADY_USED', async () => {
+  it('다른 키로 같은 사진을 동시에 제출하면 한 건만 성공하고 나머지는 409 (같은 거래처·같은 달 → EDI_MONTH_ALREADY_REGISTERED)', async () => {
     const ids = await uploadMany(t, 'ckp_demo', 2);
     const req = { clientIdx: seoul, targetYm: '2026-09', photos: photosOf(ids) };
     const before = await ediCount();
     const results = await Promise.all([submitRaw(t, 'ckp_demo', req), submitRaw(t, 'ckp_demo', req)]);
     expect(results.map((r) => r.statusCode).sort()).toEqual([201, 409]);
-    expect(errorOf(results.find((r) => r.statusCode === 409)!).code).toBe('UPLOAD_ALREADY_USED');
+    // 거래처·당월 잠금 뒤의 월 중복 확인이 업로드 잠금보다 먼저라 진 쪽은 월 중복으로 거절된다
+    expect(errorOf(results.find((r) => r.statusCode === 409)!).code).toBe('EDI_MONTH_ALREADY_REGISTERED');
     expect(await ediCount()).toBe(before + 2);
+  });
+
+  it('다른 거래처에 같은 사진을 쓰면 409 UPLOAD_ALREADY_USED', async () => {
+    const ids = await uploadMany(t, 'ckp_demo', 1);
+    await submitOk(t, 'ckp_demo', { clientIdx: seoul, targetYm: '2026-09', photos: photosOf(ids) });
+    const before = await ediCount();
+    const res = await submitRaw(t, 'ckp_demo', { clientIdx: unsetClient, targetYm: '2026-09', photos: photosOf(ids) });
+    expect(res.statusCode).toBe(409);
+    expect(errorOf(res).code).toBe('UPLOAD_ALREADY_USED');
+    expect(await ediCount()).toBe(before);
   });
 
   it('키는 사용자별: 다른 사용자가 같은 키를 써도 별개의 제출', async () => {
@@ -380,10 +400,10 @@ describe('POST /v1/edi/submissions — 중복 방지 (Idempotency-Key)', () => {
     const mine = await uploadMany(t, 'ckp_demo', 1);
     const theirs = await uploadMany(t, 'ckp_md5', 1);
     const s1 = await submitOk(t, 'ckp_demo', { clientIdx: seoul, targetYm: '2026-09', photos: photosOf(mine) }, key);
-    const s2 = await submitOk(t, 'ckp_md5', { clientIdx: otherUsersClient, targetYm: '2026-09', photos: photosOf(theirs) }, key);
+    const s2 = await submitOk(t, 'ckp_md5', { clientIdx: md5Seoul, targetYm: '2026-09', photos: photosOf(theirs) }, key);
     expect(s2.id).not.toBe(s1.id);
     const [row] = await ediRows([s2.photos[0]!.ediIdx!]);
-    expect(row).toMatchObject({ user_id: 'ckp_md5', hospital_name: '청주바른내과' });
+    expect(row).toMatchObject({ user_id: 'ckp_md5', hospital_name: '서울튼튼내과의원' });
   });
 
   it('실패한 제출은 키를 저장하지 않고 전부 되돌린다 → 원인 해결 후 같은 키로 다시 성공', async () => {
@@ -444,7 +464,8 @@ describe('POST /v1/edi/submissions — 소유·상태 확인', () => {
     const ids = await uploadMany(t, 'ckp_demo', 2);
     await submitOk(t, 'ckp_demo', { clientIdx: seoul, targetYm: '2026-09', photos: photosOf([ids[0]!]) });
     const before = await ediCount();
-    const res = await submitRaw(t, 'ckp_demo', { clientIdx: seoul, targetYm: '2026-09', photos: photosOf([ids[1]!, ids[0]!]) });
+    // 다른 거래처(같은 달 등록이 없는 곳)에 이미 쓰인 사진을 섞어 보낸다
+    const res = await submitRaw(t, 'ckp_demo', { clientIdx: unsetClient, targetYm: '2026-09', photos: photosOf([ids[1]!, ids[0]!]) });
     expect(res.statusCode).toBe(409);
     expect(errorOf(res)).toMatchObject({ code: 'UPLOAD_ALREADY_USED', details: { used: [ids[0]] } });
     expect(await ediCount()).toBe(before);
@@ -515,9 +536,10 @@ describe('설정·스키마 차이', () => {
   it('edi.is_copy 컬럼이 없는 DB 에서는 is_copy 를 넣지 않고 등록된다', async () => {
     await t2.db.query('ALTER TABLE public.edi DROP COLUMN is_copy');
     t2.capabilities.ediIsCopy = false; // 서버 시작 시 스키마 확인 결과와 같은 상태로 만든다
-    const seoul2 = await clientIdx(t2, 'ckp_demo', '서울튼튼내과의원');
+    // 서울튼튼내과의원은 시드의 이전 방식 3장이 오늘 등록분이라 이번 달 제출이 막힌다 → 등록이 없는 거래처 사용
+    const saebom2 = await clientIdx(t2, 'ckp_demo', '새봄산부인과의원');
     const u = await uploadOk(t2, 'ckp_demo');
-    const s = await submitOk(t2, 'ckp_demo', { clientIdx: seoul2, targetYm: '2026-09', photos: photosOf([u.uploadId]) });
+    const s = await submitOk(t2, 'ckp_demo', { clientIdx: saebom2, targetYm: '2026-09', photos: photosOf([u.uploadId]) });
     expect(s.photos).toHaveLength(1);
     const list = await t2.app.inject({ method: 'GET', url: '/v1/edi/submissions?ym=2026-10', headers: await t2.authHeaders('ckp_demo') });
     expect(list.statusCode).toBe(200);
@@ -544,7 +566,8 @@ describe('앱 전용 테이블(마이그레이션) 없음 → 503 SCHEMA_NOT_REA
     const sub = await submitRaw(t3, 'ckp_demo', { clientIdx: 1, targetYm: '2026-09', photos: photosOf([randomUUID()]) });
     const list = await t3.app.inject({ method: 'GET', url: '/v1/edi/submissions', headers: h });
     const detail = await t3.app.inject({ method: 'GET', url: `/v1/edi/submissions/${randomUUID()}`, headers: h });
-    for (const res of [up, sub, list, detail]) {
+    const monthStatus = await t3.app.inject({ method: 'GET', url: '/v1/edi/client-status', headers: h });
+    for (const res of [up, sub, list, detail, monthStatus]) {
       expect(res.statusCode).toBe(503);
       const err = errorOf(res);
       expect(err.code).toBe('SCHEMA_NOT_READY');

@@ -31,6 +31,7 @@ export type ApiErrorCode =
   | 'IDEMPOTENCY_CONFLICT' // 같은 Idempotency-Key 로 다른 내용 제출
   | 'UPLOAD_NOT_FOUND' // 제출에 포함된 uploadId 중 없는 것/다른 사용자 것
   | 'UPLOAD_ALREADY_USED' // 이미 다른 제출 건에 사용된 사진
+  | 'EDI_MONTH_ALREADY_REGISTERED' // 같은 거래처에 이번 달(KST 등록월) 유효한 EDI 사진이 이미 남아 있음
   | 'PHOTO_COUNT_OUT_OF_RANGE'
   | 'UNSUPPORTED_FILE_TYPE'
   | 'FILE_TOO_LARGE'
@@ -430,6 +431,44 @@ export interface EdiSubmissionDetail extends EdiSubmissionSummary {
 
 export interface EdiSubmissionDetailResponse {
   submission: EdiSubmissionDetail;
+}
+
+/**
+ * GET /v1/edi/client-status — 당월(KST 등록월) 거래처별 EDI 등록 현황 (페이지 없음: 로그인 사용자의 거래처 전체)
+ *  - 거래처 식별: 앱 제출 건은 ckp_app_edi_submission.client_idx(담당자가 바뀌어도 같은 idx), 이전 방식 등록분은
+ *    같은 edi.user_id + 정규화(공백·대소문자)한 hospital_name = 거래처명. 다른 담당자의 이전 방식 등록분은 이름만으로 맞추지 않는다.
+ *  - 유효 사진: edi 행이 실제로 남아 있고(삭제요청 포함) reg_ymd 가 당월이며 관리자 복사본(is_copy)이 아닌 것. 1장 이상이면 registered.
+ *  - 요약(summary)은 EDI 등록 대상(selectableForEdi) 거래처만 센다. 승인 대기 등은 excluded 로 따로 센다.
+ *  - 제출(POST /v1/edi/submissions)도 같은 판정으로 차단한다 → 409 EDI_MONTH_ALREADY_REGISTERED (details: clientIdx, ym, photoCount)
+ */
+export type EdiClientMonthState = 'registered' | 'unregistered';
+
+export interface EdiClientMonthStatusItem {
+  clientIdx: number;
+  clientName: string;
+  approval: ClientApproval;
+  /** 이번 달 EDI 등록 대상인지 (승인 정책 + 거래처명 유무) */
+  selectableForEdi: boolean;
+  state: EdiClientMonthState;
+  /** 당월 유효 사진 수 (registered 면 ≥1) */
+  photoCount: number;
+}
+
+export interface EdiClientMonthSummary {
+  /** 등록 대상 거래처 수 (= registered + unregistered) */
+  total: number;
+  registered: number;
+  unregistered: number;
+  /** 등록 대상이 아닌 거래처 수 (승인 대기 등) — items 에는 포함된다 */
+  excluded: number;
+}
+
+export interface EdiClientMonthStatusResponse {
+  /** 당월(KST) 'YYYY-MM' */
+  ym: string;
+  summary: EdiClientMonthSummary;
+  /** 거래처명 순 (hospital COLLATE "C", idx) */
+  items: EdiClientMonthStatusItem[];
 }
 
 // GET /v1/files/:token  — 서명 토큰으로 이미지 바이트 전달 (Authorization 불필요, 만료 있음)

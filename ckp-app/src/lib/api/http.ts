@@ -346,6 +346,7 @@ export function createHttpApi(options: HttpApiOptions): CkpApi {
         signal: opts?.signal,
       }),
     getEdiSubmission: (id, opts) => request(`/v1/edi/submissions/${encodeURIComponent(id)}`, { signal: opts?.signal }),
+    getEdiClientMonthStatus: (opts) => request('/v1/edi/client-status', { signal: opts?.signal }),
   };
 
   return api;

@@ -2,6 +2,7 @@
  * EDI 등록 내역·상세 (DESIGN §2.5 표시 규칙, §5.7 내역 규칙)
  * 시계: 2026-09-15 03:00 UTC = 2026-09-15 12:00 KST
  * 시드(이전 방식 등록분, ckp_demo): A 09-15 09:12 3장 / D 09-14 월·시각 없음 1장 / B 09-13 14:05 2장(+관리자 복사본 1장) / C 08-11 data URL 1장
+ * 앱 제출 건은 거래처별 당월 1회 규칙(month-status.ts) 때문에 9월 등록분이 없는 거래처(대전연세·새봄·대덕)로 만든다.
  */
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -14,6 +15,9 @@ const NOW = '2026-09-15T03:00:00Z';
 let t: TestContext;
 let seoul: number;
 let hanbit: number;
+let yonsei: number; // 9월 앱 제출 s1 (이전 방식 C 는 8월)
+let saebom: number; // 9월 앱 제출 s2
+let daedeok: number; // 삭제 확인용 제출
 let s1: EdiSubmissionDetail; // 12:00:00, 4장, 순서 [c, a, b, d]
 let s2: EdiSubmissionDetail; // 12:01:00, 1장
 let s1Order: string[];
@@ -60,13 +64,16 @@ beforeAll(async () => {
   t = await createTestApp({ now: NOW });
   seoul = await clientIdx(t, 'ckp_demo', '서울튼튼내과의원');
   hanbit = await clientIdx(t, 'ckp_demo', '한빛소아청소년과의원');
+  yonsei = await clientIdx(t, 'ckp_demo', '대전연세정형외과');
+  saebom = await clientIdx(t, 'ckp_demo', '새봄산부인과의원');
+  daedeok = await clientIdx(t, 'ckp_demo', '대덕종합병원');
 
   const [a, b, c, d] = await uploadMany(t, 'ckp_demo', 4);
   s1Order = [c!, a!, b!, d!];
-  s1 = await submitOk(t, 'ckp_demo', { clientIdx: seoul, targetYm: '2026-08', memo: '9월 첫 제출', photos: photosOf(s1Order) });
+  s1 = await submitOk(t, 'ckp_demo', { clientIdx: yonsei, targetYm: '2026-08', memo: '9월 첫 제출', photos: photosOf(s1Order) });
   t.clock.advance(60_000);
   const [e] = await uploadMany(t, 'ckp_demo', 1);
-  s2 = await submitOk(t, 'ckp_demo', { clientIdx: hanbit, targetYm: '2026-07', photos: photosOf([e!]) });
+  s2 = await submitOk(t, 'ckp_demo', { clientIdx: saebom, targetYm: '2026-07', photos: photosOf([e!]) });
 });
 
 afterAll(async () => {
@@ -78,8 +85,8 @@ describe('GET /v1/edi/submissions (등록월 내역)', () => {
     const r = await list('ckp_demo');
     expect(r).toMatchObject({ page: 1, pageSize: 30, total: 5, hasMore: false });
     expect(r.items.map((i) => [i.kind, i.clientName, i.createdAt])).toEqual([
-      ['app', '한빛소아청소년과의원', '2026-09-15 12:01:00'],
-      ['app', '서울튼튼내과의원', '2026-09-15 12:00:00'],
+      ['app', '새봄산부인과의원', '2026-09-15 12:01:00'],
+      ['app', '대전연세정형외과', '2026-09-15 12:00:00'],
       ['legacy', '서울튼튼내과의원', '2026-09-15 09:12:00'],
       ['legacy', '미소가정의학과의원', null],
       ['legacy', '한빛소아청소년과의원', '2026-09-13 14:05:00'],
@@ -92,8 +99,8 @@ describe('GET /v1/edi/submissions (등록월 내역)', () => {
     expect(comparable(item)).toEqual({
       id: s1.id,
       kind: 'app',
-      clientIdx: seoul,
-      clientName: '서울튼튼내과의원',
+      clientIdx: yonsei,
+      clientName: '대전연세정형외과',
       targetYm: '2026-08',
       monthLabel: '당월',
       memo: '9월 첫 제출',
@@ -163,12 +170,12 @@ describe('GET /v1/edi/submissions (등록월 내역)', () => {
   });
 
   it('거래처 담당자가 바뀌어도 앱 제출 건은 제출한 사용자의 내역에 남는다', async () => {
-    await t.db.query("UPDATE public.mannager_by_hospital SET user_id = 'ckp_md5' WHERE idx = $1", [hanbit]);
+    await t.db.query("UPDATE public.mannager_by_hospital SET user_id = 'ckp_md5' WHERE idx = $1", [saebom]);
     try {
       const items = (await list('ckp_demo')).items;
-      expect(items.find((i) => i.id === s2.id)).toMatchObject({ clientName: '한빛소아청소년과의원', clientIdx: hanbit });
+      expect(items.find((i) => i.id === s2.id)).toMatchObject({ clientName: '새봄산부인과의원', clientIdx: saebom });
     } finally {
-      await t.db.query("UPDATE public.mannager_by_hospital SET user_id = 'ckp_demo' WHERE idx = $1", [hanbit]);
+      await t.db.query("UPDATE public.mannager_by_hospital SET user_id = 'ckp_demo' WHERE idx = $1", [saebom]);
     }
   });
 });
@@ -212,7 +219,7 @@ describe('GET /v1/edi/submissions/:id (상세)', () => {
 
   it('관리자가 edi 행을 삭제하면 해당 seq 는 missing (오류 없음), 나머지 순서 유지', async () => {
     const ids = await uploadMany(t, 'ckp_demo', 3);
-    const s = await submitOk(t, 'ckp_demo', { clientIdx: seoul, targetYm: '2026-08', photos: photosOf(ids) });
+    const s = await submitOk(t, 'ckp_demo', { clientIdx: daedeok, targetYm: '2026-08', photos: photosOf(ids) });
     const deletedIdx = s.photos[1]!.ediIdx!;
     await t.db.query('DELETE FROM public.edi WHERE idx = $1', [deletedIdx]);
 

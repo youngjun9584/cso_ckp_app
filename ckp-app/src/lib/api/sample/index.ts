@@ -19,6 +19,8 @@ import {
   type ClientCreateRequest,
   type ClientDetail,
   type ClientSummary,
+  type EdiClientMonthStatusItem,
+  type EdiClientMonthStatusResponse,
   type EdiSubmissionDetail,
   type EdiSubmissionSummary,
   type EdiUpload,
@@ -45,7 +47,7 @@ import {
   validateUsrId,
 } from '@/features/auth/signup-validation';
 import { formatBizNo, isValidBizNo, onlyDigits } from '@/lib/format';
-import { kstDate, kstDateTime } from '@/lib/kst';
+import { kstDate, kstDateTime, kstYm } from '@/lib/kst';
 
 export { sampleSettings, useSampleSettings } from './settings';
 export type { SampleSettings } from './settings';
@@ -291,6 +293,43 @@ export function createSampleApi(options: SampleApiOptions): CkpApi {
 
   function findClient(idx: number): ClientDetail | undefined {
     return clients.find((c) => c.idx === idx && c.ownerUsrId === owner);
+  }
+
+  /**
+   * 당월(KST 등록월) 거래처별 유효 사진 수 — 서버 domain/edi/month-status.ts 와 같은 규칙.
+   * 앱 제출 건은 clientIdx 로, 이전 방식 등록분(clientIdx 없음)은 정규화한 거래처명으로 맞춘다. 관리자가 지운 사진(missing)은 세지 않는다.
+   */
+  function monthPhotoCount(client: ClientDetail, ym: string): number {
+    const norm = normalizeName(client.name);
+    let n = 0;
+    for (const s of submissions) {
+      if (!s.regYmd.startsWith(ym)) continue;
+      const same = s.clientIdx !== null ? s.clientIdx === client.idx : normalizeName(s.clientName) === norm;
+      if (!same) continue;
+      n += s.photos.filter((p) => p.reviewStatus !== 'missing').length;
+    }
+    return n;
+  }
+
+  function clientMonthStatus(ym: string): EdiClientMonthStatusResponse {
+    const mine = clients
+      .filter((c) => c.ownerUsrId === owner)
+      .sort((a, b) => compareText(a.name, b.name) || a.idx - b.idx);
+    const summary = { total: 0, registered: 0, unregistered: 0, excluded: 0 };
+    const items: EdiClientMonthStatusItem[] = mine.map((c) => {
+      const selectable = c.selectableForEdi && c.name.trim() !== '';
+      const photoCount = monthPhotoCount(c, ym);
+      const state = photoCount > 0 ? ('registered' as const) : ('unregistered' as const);
+      if (selectable) {
+        summary.total += 1;
+        if (state === 'registered') summary.registered += 1;
+        else summary.unregistered += 1;
+      } else {
+        summary.excluded += 1;
+      }
+      return { clientIdx: c.idx, clientName: c.name, approval: c.approval, selectableForEdi: selectable, state, photoCount };
+    });
+    return { ym, summary, items };
   }
 
   function validateClient(body: ClientCreateRequest): Record<string, string> {
@@ -693,6 +732,15 @@ export function createSampleApi(options: SampleApiOptions): CkpApi {
       const client = findClient(body.clientIdx);
       if (!client) fail(404, 'NOT_FOUND', '거래처를 찾을 수 없습니다.');
       if (!client.selectableForEdi) fail(409, 'CLIENT_NOT_SELECTABLE', '관리자 승인 전인 거래처는 EDI 등록에 사용할 수 없습니다.');
+      // 거래처별 당월 1회 (서버와 같은 코드·문구). 같은 키 재요청은 위에서 먼저 replayed 로 돌려보냈다.
+      const regYm = kstYm();
+      const monthCount = monthPhotoCount(client, regYm);
+      if (monthCount > 0) {
+        fail(409, 'EDI_MONTH_ALREADY_REGISTERED', '이번 달에 이미 EDI를 등록한 거래처입니다. 거래처당 한 달에 한 번만 등록할 수 있으며, 등록한 사진이 모두 삭제되면 다시 등록할 수 있습니다.', {
+          fields: { clientIdx: '이번 달에 이미 EDI를 등록한 거래처입니다.' },
+          details: { clientIdx: client.idx, ym: regYm, photoCount: monthCount },
+        });
+      }
 
       const records = orderedPhotos.map((p) => uploadsById.get(p.uploadId));
       const missing = orderedPhotos.filter((_, i) => !records[i] || records[i]?.owner !== user.usrId).map((p) => p.uploadId);
@@ -749,6 +797,12 @@ export function createSampleApi(options: SampleApiOptions): CkpApi {
       const submission = submissions.find((s) => s.id === id);
       if (!submission) fail(404, 'NOT_FOUND', '등록 내역을 찾을 수 없습니다.');
       return { submission: clone(submission) };
+    },
+
+    async getEdiClientMonthStatus(opts) {
+      await delay(opts?.signal);
+      requireUser();
+      return clone(clientMonthStatus(kstYm()));
     },
   };
 

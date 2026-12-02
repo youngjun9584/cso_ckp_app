@@ -217,6 +217,8 @@ export type RejectAction = 'reupload' | 'back-to-step1' | 'conflict' | 'stay';
 export function rejectAction(code: string): RejectAction {
   if (code === 'UPLOAD_NOT_FOUND') return 'reupload';
   if (code === 'EDI_DISABLED' || code === 'SCHEMA_NOT_READY' || code === 'CLIENT_NOT_SELECTABLE' || code === 'NOT_FOUND') return 'back-to-step1';
+  // 거래처별 당월 1회: 거래처를 바꿔야 하므로 1단계로 (거래처 선택은 그대로 두고 현황·선택기가 이유를 보여 준다)
+  if (code === 'EDI_MONTH_ALREADY_REGISTERED') return 'back-to-step1';
   // 같은 키로 다른 내용이 이미 등록됨 / 사진이 이미 등록에 쓰임 → 이 작성 건은 이미 등록되었을 수 있다.
   // 새 키로 조용히 다시 보내면 두 번 등록될 수 있으므로 키를 바꾸지 않고 사용자에게 내역 확인·새 작성 건 시작을 맡긴다.
   if (code === 'IDEMPOTENCY_CONFLICT' || code === 'UPLOAD_ALREADY_USED') return 'conflict';

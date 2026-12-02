@@ -11,6 +11,7 @@ import type {
   ClientDetailResponse,
   ClientDuplicateCheckResponse,
   ClientListResponse,
+  EdiClientMonthStatusResponse,
   EdiMonthOptionsResponse,
   EdiStatusResponse,
   EdiSubmissionCreateRequest,
@@ -173,4 +174,6 @@ export interface CkpApi {
   listEdiSubmissions(params: EdiSubmissionListParams, opts?: RequestOptions): Promise<EdiSubmissionListResponse>;
   /** GET /v1/edi/submissions/:id (사진은 seq 오름차순) */
   getEdiSubmission(id: string, opts?: RequestOptions): Promise<EdiSubmissionDetailResponse>;
+  /** GET /v1/edi/client-status — 당월(KST) 거래처별 등록 현황 (내 거래처 전체, 페이지 없음) */
+  getEdiClientMonthStatus(opts?: RequestOptions): Promise<EdiClientMonthStatusResponse>;
 }

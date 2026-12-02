@@ -26,6 +26,7 @@ import { ediDraftStore } from '../draft/store';
 import { applySubmitFailure, uncertainNotice, unlockUncertain } from '../draft/submit-state';
 import type { PhotoUpload, SubmitNotice } from '../draft/types';
 import { releaseProcessed } from '../media/cleanup';
+import { EDI_CLIENT_STATUS_QUERY_KEY } from '../status/queries';
 import { EDI_HISTORY_QUERY_KEY, EDI_STATUS_QUERY_KEY } from './queries';
 
 const MSG_UNEXPECTED = '등록 중 문제가 발생했습니다. 입력 내용은 그대로 있으니 다시 시도해 주세요.';
@@ -259,6 +260,8 @@ function applyOutcome(outcome: SubmitOutcome): void {
     // 불확실·로그인 만료 → 잠금·pendingRequest·키 유지 / 확정 거절 → 편집 복귀 (draft/submit-state.ts)
     const effects = applySubmitFailure(ediDraftStore.get, outcome, { sessionEnded });
     if (effects.refreshStatus) void queryClient.invalidateQueries({ queryKey: EDI_STATUS_QUERY_KEY });
+    // 다른 기기·웹에서 이미 등록된 경우 — 현황을 다시 읽어 1단계에서 그 거래처를 '등록 완료'로 보여 준다
+    if (outcome.kind === 'rejected' && outcome.code === 'EDI_MONTH_ALREADY_REGISTERED') void queryClient.invalidateQueries({ queryKey: EDI_CLIENT_STATUS_QUERY_KEY });
     return;
   }
   const store = ediDraftStore.get();
@@ -269,4 +272,5 @@ function applyOutcome(outcome: SubmitOutcome): void {
   }
   store.complete(outcome.response.submission, { sample, replayed: outcome.response.replayed });
   void queryClient.invalidateQueries({ queryKey: EDI_HISTORY_QUERY_KEY });
+  void queryClient.invalidateQueries({ queryKey: EDI_CLIENT_STATUS_QUERY_KEY });
 }

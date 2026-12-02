@@ -6,11 +6,13 @@
  *   POST /submissions       제출 (Idempotency-Key) → 201 | 200(replayed)
  *   GET  /submissions?ym=   등록월 내역 (앱 제출 건 + 이전 방식 묶음, 최신순)
  *   GET  /submissions/:id   상세 (uuid | legacy-<해시>), 사진 seq 순
+ *   GET  /client-status     당월(KST) 거래처별 등록 현황 (제출 차단과 같은 판정, month-status.ts)
  */
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { RouteOptions } from '../app.js';
 import type {
+  EdiClientMonthStatusResponse,
   EdiMonthOptionsResponse,
   EdiStatusResponse,
   EdiSubmissionCreateResponse,
@@ -20,6 +22,7 @@ import type {
 } from '../contract.js';
 import { assertEdiSchemaReady, createPhotoUrlSigner, isUuid, normalizeUuid } from '../domain/edi/common.js';
 import { getSubmissionDetail, listSubmissions } from '../domain/edi/history.js';
+import { getClientMonthStatus } from '../domain/edi/month-status.js';
 import { assertEdiEnabled, ediStatus } from '../domain/edi/status.js';
 import { createSubmission, parseSubmissionRequest } from '../domain/edi/submissions.js';
 import { findReusableUpload, storeNewUpload, toEdiUpload, type UploadRow } from '../domain/edi/uploads.js';
@@ -52,7 +55,7 @@ async function drain(stream: AsyncIterable<unknown>): Promise<void> {
 
 export default async function ediRoutes(app: FastifyInstance, opts: RouteOptions): Promise<void> {
   const deps = opts.deps;
-  const { db, capabilities, clock } = deps;
+  const { db, capabilities, clock, config } = deps;
 
   app.get('/status', { onRequest: app.authenticate }, async (request): Promise<EdiStatusResponse> => {
     requireUser(request);
@@ -131,6 +134,14 @@ export default async function ediRoutes(app: FastifyInstance, opts: RouteOptions
     const ym = query.ym ?? currentYmKst(clock.now());
     const signer = createPhotoUrlSigner(request, deps, user.usrId);
     return listSubmissions(db, capabilities, user.usrId, ym, { page: query.page, pageSize: query.pageSize }, signer);
+  });
+
+  app.get('/client-status', { onRequest: app.authenticate }, async (request): Promise<EdiClientMonthStatusResponse> => {
+    const user = requireUser(request);
+    assertEdiSchemaReady(capabilities);
+    return getClientMonthStatus(db, capabilities, user.usrId, clock.now(), {
+      approvalRequiredForEdi: config.features.clientApprovalRequiredForEdi,
+    });
   });
 
   app.get('/submissions/:id', { onRequest: app.authenticate }, async (request): Promise<EdiSubmissionDetailResponse> => {

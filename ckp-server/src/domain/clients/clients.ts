@@ -36,7 +36,7 @@ export function isSelectableForEdi(approval: boolean | null | undefined, approva
 }
 
 /** SQL 쪽 거래처명 정규화 (JS normalizeClientName + 소문자와 같은 의미) */
-function normalizedNameSql(expr: string): string {
+export function normalizedNameSql(expr: string): string {
   return `lower(btrim(regexp_replace(${expr}, '[[:space:]]+', ' ', 'g')))`;
 }
 
