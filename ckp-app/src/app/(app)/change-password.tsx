@@ -10,7 +10,7 @@ import { AppHeader, Button, Card, Screen, Text, TextField, toast } from '@/compo
 import { FormBanner } from '@/features/auth/FormBanner';
 import { SIGNUP_LIMITS, SIGNUP_MESSAGES, validatePassword } from '@/features/auth/signup-validation';
 import { ApiError, getApi, getErrorMessage } from '@/lib/api';
-import { spacing, useIsWide } from '@/theme';
+import { spacing } from '@/theme';
 
 interface Errors {
   currentPassword?: string;
@@ -19,7 +19,6 @@ interface Errors {
 }
 
 export default function ChangePasswordScreen() {
-  const wide = useIsWide();
   const api = getApi();
   const newRef = useRef<TextInput>(null);
   const confirmRef = useRef<TextInput>(null);
