@@ -138,3 +138,24 @@ CREATE TABLE IF NOT EXISTS public.is_edi (
     edi               boolean,
     coalition_company varchar(200)
 );
+
+-- 매출 (관리자가 월별로 올리는 행. 운영 DB 와 같은 컬럼·타입. 매출월 red_date 는 'YYYY-MM' 문자열, manager = 담당자 user_id)
+CREATE TABLE IF NOT EXISTS public.sales (
+    idx             serial           PRIMARY KEY,
+    hospital_name   varchar(200),
+    medicine_name   varchar(200),
+    medicine_code   varchar(100),
+    medicine_pay    double precision,
+    medicine_conut  double precision,
+    fees_one        double precision,
+    fees_two        double precision,
+    fees_three      double precision,
+    etc             varchar(500),
+    manager         varchar(50),
+    red_date        varchar(20),
+    pharmacist_name varchar(200),
+    reg_ymd         date,
+    fees_four       bigint,
+    order_idx       integer,
+    insert_fees     bigint
+);

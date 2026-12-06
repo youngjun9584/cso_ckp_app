@@ -347,6 +347,18 @@ export function createHttpApi(options: HttpApiOptions): CkpApi {
       }),
     getEdiSubmission: (id, opts) => request(`/v1/edi/submissions/${encodeURIComponent(id)}`, { signal: opts?.signal }),
     getEdiClientMonthStatus: (opts) => request('/v1/edi/client-status', { signal: opts?.signal }),
+
+    getSalesFilterOptions: (opts) => request('/v1/sales/filters', { signal: opts?.signal }),
+    getMonthlySales: (params, opts) =>
+      request('/v1/sales/monthly', {
+        query: { hospital: params.hospital, pharmacist: params.pharmacist, from: params.from, to: params.to },
+        signal: opts?.signal,
+      }),
+    getMonthSalesDetail: (ym, params, opts) =>
+      request(`/v1/sales/monthly/${encodeURIComponent(ym)}`, {
+        query: { hospital: params.hospital, pharmacist: params.pharmacist },
+        signal: opts?.signal,
+      }),
   };
 
   return api;

@@ -23,6 +23,7 @@ export type ManualPageKey =
   | 'clients'
   | 'client-new'
   | 'client-detail'
+  | 'sales'
   | 'account';
 
 export interface ManualShot {
@@ -48,7 +49,7 @@ export interface ManualPage {
   key: ManualPageKey;
   title: string;
   /** 목록에서 묶는 기준 (탭 이름 또는 '시작하기') */
-  group: '시작하기' | '홈' | '의약품' | '공지사항' | 'EDI 등록' | '거래처' | '계정';
+  group: '시작하기' | '홈' | '의약품' | '공지사항' | 'EDI 등록' | '거래처' | '매출 확인' | '계정';
   icon: IconName;
   /** 목록·상단 한 줄 요약 */
   summary: string;
@@ -359,6 +360,28 @@ export const MANUAL_PAGES: readonly ManualPage[] = [
     ],
   },
   {
+    key: 'sales',
+    title: '매출 확인',
+    group: '매출 확인',
+    icon: 'stats-chart-outline',
+    summary: '내 거래처의 월별 매출(수수료 제외)을 보고, 달을 골라 거래처·제약사별로 걸러서 봅니다.',
+    href: '/sales',
+    sections: [
+      {
+        steps: [
+          '최근 6개월·12개월·24개월 중 조회 기간을 고르면 월별 매출 추이가 선그래프로, 그 아래에 달마다 수량·건수·매출액이 표로 나옵니다. 매출이 없는 달은 0으로 표시됩니다.',
+          '위쪽 카드에는 선택한 기간의 매출 합계와 수량이 표시됩니다. 그래프를 누르면 그 달의 매출액·수량이 말풍선으로 보이고, 말풍선을 누르면 상세로 이동합니다.',
+          '달을 누르면 그 달의 매출을 거래처별로 묶은 표(제품명·제약사·약가·수량·매출액)로 볼 수 있습니다. 휴대폰에서는 제약사가 제품명 아래에 작게 표시됩니다.',
+          '상세 화면 위쪽의 거래처 선택 상자와 제약사 선택 상자에서 조건을 고르면 그 조건의 매출만 남습니다. 기본은 전체입니다.',
+        ],
+        tips: [
+          '매출액은 단가 × 수량이며 수수료는 포함하지 않습니다. 관리자가 올린 매출만 보이며, 다른 담당자의 매출은 보이지 않습니다.',
+          '거래처·제약사 이름은 매출에 올라온 이름 그대로입니다. 거래처 목록에 없는 옛 이름도 매출이 있으면 함께 나옵니다.',
+        ],
+      },
+    ],
+  },
+  {
     key: 'account',
     title: '계정',
     group: '계정',
@@ -379,7 +402,7 @@ export const MANUAL_PAGES: readonly ManualPage[] = [
   },
 ];
 
-export const MANUAL_GROUPS: readonly ManualPage['group'][] = ['시작하기', '홈', '의약품', '공지사항', 'EDI 등록', '거래처', '계정'];
+export const MANUAL_GROUPS: readonly ManualPage['group'][] = ['시작하기', '홈', '의약품', '공지사항', 'EDI 등록', '거래처', '매출 확인', '계정'];
 
 export function findManualPage(key: string | undefined): ManualPage | undefined {
   return MANUAL_PAGES.find((page) => page.key === key);
@@ -399,6 +422,8 @@ export function manualPageForPath(pathname: string): ManualPageKey | null {
       return !second ? 'edi' : second === 'new' ? 'edi-new' : 'edi-detail';
     case 'clients':
       return !second ? 'clients' : second === 'new' ? 'client-new' : 'client-detail';
+    case 'sales':
+      return 'sales';
     case 'account':
       return 'account';
     case 'login':

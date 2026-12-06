@@ -8,7 +8,7 @@ export const unstable_settings = {
   initialRouteName: 'home',
 };
 
-/** 반응형 셸: 모바일 하단 5탭 / 넓은 웹 좌측 사이드바 (DESIGN §6.1) */
+/** 반응형 셸: 모바일 하단 6탭 / 넓은 웹 좌측 사이드바 (DESIGN §6.1) */
 export default function AppLayout() {
   const wide = useIsWide();
   return (
@@ -27,6 +27,7 @@ export default function AppLayout() {
       <Tabs.Screen name="notices" options={{ title: '공지사항' }} />
       <Tabs.Screen name="edi" options={{ title: 'EDI 등록' }} />
       <Tabs.Screen name="clients" options={{ title: '거래처' }} />
+      <Tabs.Screen name="sales" options={{ title: '매출 확인' }} />
       <Tabs.Screen name="account" options={{ title: '계정', href: null }} />
       <Tabs.Screen name="change-password" options={{ title: '비밀번호 변경', href: null }} />
       <Tabs.Screen name="manual" options={{ title: '메뉴얼', href: null }} />

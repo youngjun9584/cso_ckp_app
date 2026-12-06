@@ -472,3 +472,63 @@ export interface EdiClientMonthStatusResponse {
 }
 
 // GET /v1/files/:token  — 서명 토큰으로 이미지 바이트 전달 (Authorization 불필요, 만료 있음)
+
+// ─────────────────────────────── 매출 확인 ───────────────────────────────
+// public.sales (관리자가 월별로 올리는 매출 행: 담당자 manager = 사용자 ID, 매출월 red_date 'YYYY-MM').
+// 매출액 = medicine_pay(단가) × medicine_conut(수량) — 수수료(fees_*)는 계산하지도 돌려주지도 않는다.
+// 거래처·제약사는 매출 행의 hospital_name / pharmacist_name 문자열 그대로(거래처 테이블과 연결하지 않는다).
+// sales 테이블이 없으면 모든 경로가 503 SCHEMA_NOT_READY.
+
+/** GET /v1/sales/filters — 내 매출 행에서 뽑은 선택지 (매출이 없으면 모두 빈 배열) */
+export interface SalesFilterOptions {
+  /** 거래처명 (앞뒤 공백 제거, 바이트순) */
+  hospitals: string[];
+  /** 제약사명 (앞뒤 공백 제거, 바이트순) */
+  pharmacists: string[];
+  /** 매출이 있는 연월 'YYYY-MM' (최신순) */
+  months: string[];
+}
+
+export interface SalesFilter {
+  hospital: string | null;
+  pharmacist: string | null;
+}
+
+export interface SalesTotal {
+  /** 매출액 합계(원, 반올림) */
+  amount: number;
+  /** 수량 합계 */
+  quantity: number;
+  /** 매출 행 수 */
+  lines: number;
+}
+
+export interface SalesMonthItem extends SalesTotal {
+  ym: string;
+}
+
+/** GET /v1/sales/monthly?hospital=&pharmacist=&from=&to= — 월별 합계 (기본 범위: 당월(KST)까지 최근 12개월, 최대 60개월) */
+export interface SalesMonthlyResponse {
+  filter: SalesFilter;
+  from: string;
+  to: string;
+  /** 매출이 있는 달만, 최신 월부터 */
+  items: SalesMonthItem[];
+  total: SalesTotal;
+}
+
+export interface SalesLineItem extends SalesTotal {
+  hospitalName: string;
+  pharmacistName: string;
+  medicineName: string;
+  /** 약가(단가, 원 = sales.medicine_pay). 같은 달에 단가가 다른 매출은 줄이 나뉜다 */
+  unitPrice: number;
+}
+
+/** GET /v1/sales/monthly/:ym?hospital=&pharmacist= — 한 달 상세 (거래처·제약사·제품·약가별 합계, 거래처명 → 제약사명 → 제품명 → 약가 순) */
+export interface SalesMonthDetailResponse {
+  ym: string;
+  filter: SalesFilter;
+  items: SalesLineItem[];
+  total: SalesTotal;
+}

@@ -101,6 +101,20 @@ PK `medicine_code`(보험코드). 표시 필드: `name`, `company`(제약사), `
 - 관리자가 edi 행을 삭제할 수 있음(이월 토글 버그 포함) → 앱 내역은 행이 사라져도 오류 없이 "삭제됨(missing)" 으로 표시.
 - 관리자 crop 은 `aws_url` 을 다른 키로 바꾼다 → 이미지 조회 시 항상 현재 `edi.aws_url` 을 기준으로 한다(앱 업로드 키가 아니라).
 
+### 2.6 매출 — `public.sales` (조회 전용, 관리자가 월별로 올리는 매출 행)
+| 컬럼 | 의미 | 앱 사용 |
+|---|---|---|
+| manager varchar | 담당자 user_id | 로그인 사용자와 같은 행만 조회(다른 담당자 매출 비노출) |
+| red_date varchar | 매출월 `'YYYY-MM'` (운영 데이터 전부 7자) | 월별 집계·필터 기준. reg_ymd(올린 날짜)는 쓰지 않는다 |
+| hospital_name varchar | 거래처명(문자열) | 거래처 선택지·필터 (앞뒤 공백 제거 후 정확히 비교) — 거래처 테이블과 연결하지 않는다 |
+| pharmacist_name varchar | 제약사명(문자열, medicine.company 와 98% 일치하나 별도 값) | 제약사 선택지·필터 |
+| medicine_name / medicine_code | 제품 | 월 상세 행 |
+| medicine_pay × medicine_conut (double) | 단가 × 수량 = **매출액** (관리자 통계 화면의 medicine_money 와 같은 식) | 합계·상세 |
+| fees_one~four, insert_fees | 수수료(%) | **읽지 않는다** (앱은 수수료 없는 단순 매출만) |
+
+- 운영 DB 확인(2026-12): 26만 행, 2022-12 ~ 2026-11, 담당자 78명 중 앱 계정 54명. hospital_name 이 담당자의 거래처 테이블 이름과 일치하는 비율 99.7% (옛 이름·오타는 매출 행 이름 그대로 보인다).
+- 테이블 유무는 서버 시작 시 확인(`capabilities.salesTable`, SALES_COLUMNS). 없으면 `/v1/sales/*` 모두 503 SCHEMA_NOT_READY.
+
 ## 3. 핵심 결정
 
 1. **인증**: 새 서버가 `sys_app_usr_mng` 로 직접 로그인(이중 해시 검증 + apr_yn). JWT(HS256, jose) access 30분 + refresh 14일(`typ` 구분). 선택 마이그레이션 002(`ckp_app_refresh_token`)가 있으면 refresh 토큰을 해시로 저장해 회전·재사용 탐지(같은 로그인 전체 폐기)·로그아웃 폐기를 하고, 없으면 무상태로 동작한다(기동 시 경고 로그).
@@ -151,7 +165,7 @@ src/
   storage/local.ts      .data/uploads 하위 저장 (개발)
   storage/s3.ts         @aws-sdk/client-s3 PutObject/GetObject/DeleteObject (ACL 미지정)
   plugins/auth.ts       Bearer 검증 decorator(request.user), 사용자 상태 60초 캐시
-  routes/meta.ts, auth.ts, medicines.ts, notices.ts, clients.ts, edi.ts, files.ts
+  routes/meta.ts, auth.ts, medicines.ts, notices.ts, clients.ts, edi.ts, files.ts, sales.ts
   scripts/db-check.ts, db-migrate.ts(001 적용, 확인 프롬프트 없이 실행하지 않음: --yes 필요), cleanup-uploads.ts
 test/                   vitest: PGlite 개발 DB 로 app.inject() 통합 테스트
 ```
@@ -188,6 +202,10 @@ test/                   vitest: PGlite 개발 DB 로 app.inject() 통합 테스�
   `GET /v1/clients/:idx`(소유자 아니면 404), `GET /v1/clients/check-duplicate`, `POST /v1/clients`.
   거래처 입력 검증 메시지는 필드별 한국어(예: `거래처명을 입력해 주세요.`, `사업자등록번호 10자리를 정확히 입력해 주세요.`, `사업자등록번호가 유효하지 않습니다. 번호를 다시 확인해 주세요.`, `연락처는 숫자와 하이픈(-)만 입력할 수 있습니다.`, `주소와 상세주소를 합쳐 100자 이하로 입력해 주세요.`).
 
+- **매출 확인** `GET /v1/sales/filters`(내 매출 행의 거래처명·제약사명 바이트순, 매출월 최신순), `GET /v1/sales/monthly?hospital=&pharmacist=&from=&to=`
+  (월별 합계 = round(Σ 단가×수량)·수량·행 수, 매출 있는 달만 최신순, 기본 당월(KST)까지 최근 12개월, 최대 60개월 — 초과·역순·형식 오류 400 VALIDATION_FAILED(fields.from/to)),
+  `GET /v1/sales/monthly/:ym?hospital=&pharmacist=`(한 달 상세: 거래처→제약사→제품→약가(medicine_pay) 묶음 합계 + unitPrice, COLLATE "C" 순). 모두 `sales.manager = usr_id` 행만, 집계는 SQL GROUP BY 한 번. domain/sales/sales.ts.
+
 ### 5.6 공지 HTML 정화
 sanitize-html 허용 목록: p, br, h1~h4, strong, b, em, i, u, s, ul, ol, li, blockquote, a, img, hr, table, thead, tbody, tr, th, td, span, code, pre.
 속성: a[href,title,target,rel], img[src,alt,width,height]. 스킴: https, mailto, tel. img 는 https 또는 `data:image/(png|jpeg|jpg|gif|webp);base64,` 만.
@@ -222,6 +240,7 @@ Quill 의 `ql-align-center|right|justify` class 는 `style="text-align:..."` 로
 로그인(bcrypt/MD5/CP949/apr_yn 각 상태/잘못된 비번), 의약품 검색·페이지, 공지 정렬·정화(XSS 제거), 거래처 등록 검증·중복·소유 범위,
 EDI: 1장·30장 성공, 31장 400, seq 불연속 400, 업로드 재시도 reused, 제출 재시도 replayed(행 수 불변), 같은 키 다른 내용 409,
 타인 uploadId 422, 승인대기 거래처 409, is_edi 차단 403, 제출 후 내역 순서 = seq, edi 행 값(§2.5) 검증, 관리자가 edi 행 삭제 후 내역 missing.
+매출(test/sales.test.ts): 선택지·월별 합계·상세를 sales 원본 행에서 JS 로 재계산해 비교, 필터 정확 일치, 소유 범위, from/to 검증, sales 테이블 없음 503.
 
 ## 6. 앱 명세 (`ckp-app`)
 
@@ -237,13 +256,15 @@ signup.tsx                  회원가입(가입 신청) — 공개 화면. featu
 (app)/notices/_layout.tsx   Stack  ─ index.tsx · [idx].tsx
 (app)/edi/_layout.tsx       Stack  ─ index.tsx(상단 탭: 당월 거래처 현황 | 등록 내역, "새 EDI 등록" 버튼) · new.tsx(3단계 등록) · [id].tsx(제출 건 상세)
 (app)/clients/_layout.tsx   Stack  ─ index.tsx · new.tsx(등록) · [idx].tsx(상세)
+(app)/sales/_layout.tsx     Stack  ─ index.tsx(매출 확인: 거래처·제약사 선택 상자 + 기간 + 월별 합계) · [ym].tsx(한 달 상세, ?hospital=&pharmacist=)
 (app)/account.tsx           계정(보조 화면, 탭 아님): 사용자 정보, 연결 서버/모드, 로그아웃 — 헤더 우측 아이콘/사이드바 하단에서 진입
 (app)/manual/_layout.tsx    메뉴얼(보조 화면, 탭 아님) Stack ─ index.tsx(화면별 목록) · [page].tsx(스크린샷 + 설명). features/manual/pages.ts 가 내용·스크린샷(assets/manual) 보유.
                             진입: 모든 AppHeader 우측 ? 버튼(현재 경로에 맞는 페이지로, manualPageForPath) · 사이드바 "메뉴얼" · 홈 "앱 사용 메뉴얼" 행
 index.tsx                   → /home 으로 Redirect (로그인 직후 첫 화면도 /home)
 +not-found.tsx              한국어 안내
 ```
-- 탭 5개 순서: 홈 · 의약품 · 공지사항 · EDI 등록 · 거래처 (홈 아이콘: Ionicons home / home-outline). 별도 대시보드/통계/채팅/주문/결제 없음.
+- 탭 6개 순서: 홈 · 의약품 · 공지사항 · EDI 등록 · 거래처 · 매출 확인 (홈 아이콘: Ionicons home / home-outline, 매출 stats-chart). 별도 대시보드/채팅/주문/결제 없음.
+  **변경 기록**: 사용자 요청("메뉴 하나 더 생성하여 매출 확인")으로 2026-12 매출 확인 탭 추가 — 홈 바로가기 5번째 타일(모바일 2열, 넓은 웹 5열)에도 둔다.
 - **변경 기록**: 초기 명세는 "첫 화면 = 의약품" 이었으나, 사용자 요청("메인 메뉴도 있음 좋겠으")으로 **홈(메인 메뉴) 탭을 첫 탭·첫 화면**으로 추가했다(이 요청이 이전 명세보다 우선).
   홈은 업무 바로가기만 둔다(사용자 선택): 인사말 한 줄(`김영업님, 안녕하세요`, 이름이 없으면 `안녕하세요`) + 큰 바로가기 4개(모바일 2×2 / 넓은 웹 4열 —
   의약품 "의약품 검색", 공지사항 "공지 확인", EDI 등록 "등록 내역·새 등록", 거래처 "거래처 조회·등록", 높이 ≥ 88) + "새 EDI 등록" 버튼 1개. 통계·차트·공지 미리보기·최근 목록은 두지 않는다.
@@ -287,6 +308,17 @@ ModeBanner(샘플 모드/개발 서버 표시), FormScroll(KeyboardAvoidingView 
 - **EDI 등록 내역**(EDI 탭 두 번째 탭): 등록월 이동(◀ 2026년 9월 ▶), 제출 건 카드(거래처, 대상월 라벨, 사진 N장, 등록 시각, 상태 요약 배지, 첫 사진 썸네일). 상세: 요약 + 사진 그리드(seq 배지 1..N, 서버 순서 그대로) + 확대 보기.
 - **새 EDI 등록 1단계**: ClientPicker 는 승인 대기(기존 문구)와 이번 달 등록 완료('이번 달 EDI가 이미 등록된 거래처입니다.')를 각각 다른 사유로 표시·차단. 전체 차단 스위치는 상단 경고. 현황 조회 실패 시에는 막지 않고 서버 제출 검증에 맡긴다. 409 EDI_MONTH_ALREADY_REGISTERED 는 1단계로 복귀 + 현황 새로 고침.
 - **EDI 새 등록** — §7.
+- **매출 확인**(features/sales): 상단 카드에 기간 SegmentedControl(최근 6/12/24개월)만(거래처·제약사 필터는 월 상세에),
+  합계 카드(기간·필터 요약, 매출액 굵게, 수량·건수·매출 있는 달 수),
+  월별 추이 카드(features/sales/SalesTrendChart, react-native-svg): 한 계열 선그래프(선 2px primary + 연한 면, 점 8px는 13달 이하일 때만, 매출 없는 달은 0),
+  가로 격자 3~4줄('1.2억'·'3,500만' 눈금, niceTicks), 가장 큰 달만 값 직접 표기, 가로축 'M월'(1월·첫 달은 'YY.M', 좁은 화면은 둘에 하나).
+  누르거나 끌면 가장 가까운 달 선택 → 점선 기준선 + 말풍선(월·매출액·수량·건수, 누르면 상세). 조건을 바꾸면 선택 해제. 범례 없음(한 계열), 보조 수단은 아래 표.
+  월별 표(features/sales/SalesTable MonthTable: 월 | 수량 | 건수(넓은 화면만) | 매출액 + 합계 행,
+  기간 안 모든 달을 최신순으로, 매출 없는 달은 흐리게 0·누를 수 없음).
+  달을 누르면 `/sales/[ym]?hospital=&pharmacist=` — 상단 카드에 거래처 SelectField(전체 거래처 + 내 매출 행의 거래처명)·제약사 SelectField(전체 제약사 + 제약사명); 고른 값은 router.setParams 로 주소 파라미터에 저장(원본). DetailTable: 거래처별 묶음 머리글(거래처명 · 수량 · 소계) 아래 제품명 | 제약사 | 약가(단가) | 수량 | 매출액, 마지막에 합계 행.
+  좁은 화면은 가로 스크롤 없이 한 화면에 맞춘다: 제약사는 제품명 아래 작은 글씨, 숫자 13px·'원' 없이(머리글 '약가(원)'·'매출액(원)'), 열 너비 약가 66/수량 52/매출액 90. 숫자는 오른쪽 정렬·tabular-nums. 수수료는 어디에도 표시하지 않는다.
+  선택지 조회 실패는 경고 문구만 띄우고 상세 조회는 현재 조건으로 계속한다. 월별·상세 조회 실패는 오류 화면 + 재시도.
+  SelectField(components/ui): 입력란 모양 버튼 → 목록 Modal(모바일 전체 화면 / 넓은 웹 가운데 대화상자), 선택지 8개 초과면 검색창.
 
 ## 7. EDI 사진 등록 흐름 (가장 중요)
 

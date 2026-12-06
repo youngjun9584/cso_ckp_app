@@ -14,6 +14,7 @@ const SHORTCUTS: { tab: AppTabName; description: string; color: string; backgrou
   { tab: 'medicines', description: '제품·수수료 조회', color: colors.primary, background: colors.primarySoft },
   { tab: 'clients', description: '거래처 조회·등록', color: '#7054AC', background: '#F1EDFA' },
   { tab: 'notices', description: '주요 공지 확인', color: '#996118', background: '#FFF4E2' },
+  { tab: 'sales', description: '월별 매출 조회', color: '#0E8A5F', background: '#E4F5EE' },
 ];
 
 // A short, one-time entrance; respect the device's reduced-motion preference.
@@ -61,7 +62,7 @@ export function HomeScreen() {
     <View style={styles.grid}>
       {SHORTCUTS.map((item, index) => {
         const tab = APP_TABS.find((t) => t.name === item.tab)!;
-        return <Reveal delay={70 + index * 45} key={item.tab} style={{ width: wide ? '25%' : '50%', padding: 5 }}>
+        return <Reveal delay={70 + index * 45} key={item.tab} style={{ width: wide ? '20%' : '50%', padding: 5 }}>
           <Pressable accessibilityRole="button" accessibilityLabel={tab.label + ', ' + item.description} onPress={() => open(item.tab)}
             style={(state) => { const { pressed, hovered, focused } = asInteraction(state); return [styles.tile, (hovered || pressed) && styles.tileHover, focused && focusRing]; }}>
             <View style={styles.tileTop}><View style={[styles.chip, { backgroundColor: item.background }]}><Icon name={tab.icon} size={25} color={item.color} /></View><Icon name="chevron-forward" size={16} color={colors.textMuted} /></View>

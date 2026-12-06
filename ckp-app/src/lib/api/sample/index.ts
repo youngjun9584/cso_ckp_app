@@ -36,6 +36,7 @@ import { buildSampleClients } from './data-clients';
 import { buildMonthOptions, buildSampleSubmissions, countStatuses, monthLabelFor } from './data-edi';
 import { SAMPLE_MEDICINES, medicineSortKey } from './data-medicines';
 import { SAMPLE_NOTICES } from './data-notices';
+import { SAMPLE_SALES, sampleMonthSalesDetail, sampleMonthlySales, sampleSalesFilterOptions } from './data-sales';
 import { sampleSettings } from './settings';
 import {
   SIGNUP_MESSAGES,
@@ -47,7 +48,7 @@ import {
   validateUsrId,
 } from '@/features/auth/signup-validation';
 import { formatBizNo, isValidBizNo, onlyDigits } from '@/lib/format';
-import { kstDate, kstDateTime, kstYm } from '@/lib/kst';
+import { addMonths, kstDate, kstDateTime, kstYm } from '@/lib/kst';
 
 export { sampleSettings, useSampleSettings } from './settings';
 export type { SampleSettings } from './settings';
@@ -803,6 +804,35 @@ export function createSampleApi(options: SampleApiOptions): CkpApi {
       await delay(opts?.signal);
       requireUser();
       return clone(clientMonthStatus(kstYm()));
+    },
+
+    // ── 매출 확인 ── (서버 domain/sales 와 같은 검증·집계)
+    async getSalesFilterOptions(opts) {
+      await delay(opts?.signal);
+      const user = requireUser();
+      return clone(sampleSalesFilterOptions(SAMPLE_SALES.filter((r) => r.owner === user.usrId)));
+    },
+
+    async getMonthlySales(params, opts) {
+      await delay(opts?.signal);
+      const user = requireUser();
+      const ymMessage = '연월 형식이 올바르지 않습니다. (예: 2026-09)';
+      const isYm = (v: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
+      if (params.from !== undefined && !isYm(params.from)) fail(400, 'VALIDATION_FAILED', ymMessage, { fields: { from: ymMessage } });
+      if (params.to !== undefined && !isYm(params.to)) fail(400, 'VALIDATION_FAILED', ymMessage, { fields: { to: ymMessage } });
+      const to = params.to ?? (params.from ? addMonths(params.from, 11) : kstYm());
+      const from = params.from ?? addMonths(to, -11);
+      if (from > to) fail(400, 'VALIDATION_FAILED', '조회 시작 월은 종료 월보다 늦을 수 없습니다.', { fields: { from: '조회 시작 월은 종료 월보다 늦을 수 없습니다.' } });
+      const filter = { hospital: params.hospital?.trim() || null, pharmacist: params.pharmacist?.trim() || null };
+      return clone(sampleMonthlySales(SAMPLE_SALES.filter((r) => r.owner === user.usrId), filter, from, to));
+    },
+
+    async getMonthSalesDetail(ym, params, opts) {
+      await delay(opts?.signal);
+      const user = requireUser();
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(ym)) fail(400, 'VALIDATION_FAILED', '연월 형식이 올바르지 않습니다. (예: 2026-09)');
+      const filter = { hospital: params.hospital?.trim() || null, pharmacist: params.pharmacist?.trim() || null };
+      return clone(sampleMonthSalesDetail(SAMPLE_SALES.filter((r) => r.owner === user.usrId), ym, filter));
     },
   };
 

@@ -28,6 +28,9 @@ import type {
   NoticeListResponse,
   RegisterRequest,
   RegisterResponse,
+  SalesFilterOptions,
+  SalesMonthDetailResponse,
+  SalesMonthlyResponse,
 } from './contract';
 
 export interface RequestOptions {
@@ -51,6 +54,19 @@ export interface NoticeListParams extends PageParams {
 
 export interface ClientListParams extends PageParams {
   q?: string;
+}
+
+export interface SalesFilterParams {
+  /** 거래처명 정확히 일치 (비우면 전체) */
+  hospital?: string;
+  /** 제약사명 정확히 일치 (비우면 전체) */
+  pharmacist?: string;
+}
+
+export interface SalesMonthlyParams extends SalesFilterParams {
+  /** 'YYYY-MM' (기본: 당월까지 최근 12개월, 최대 60개월) */
+  from?: string;
+  to?: string;
 }
 
 export interface ClientDuplicateCheckParams {
@@ -176,4 +192,12 @@ export interface CkpApi {
   getEdiSubmission(id: string, opts?: RequestOptions): Promise<EdiSubmissionDetailResponse>;
   /** GET /v1/edi/client-status — 당월(KST) 거래처별 등록 현황 (내 거래처 전체, 페이지 없음) */
   getEdiClientMonthStatus(opts?: RequestOptions): Promise<EdiClientMonthStatusResponse>;
+
+  // ── 매출 확인 ── (내 매출만, 수수료 제외. sales 테이블이 없으면 503 SCHEMA_NOT_READY)
+  /** GET /v1/sales/filters */
+  getSalesFilterOptions(opts?: RequestOptions): Promise<SalesFilterOptions>;
+  /** GET /v1/sales/monthly */
+  getMonthlySales(params: SalesMonthlyParams, opts?: RequestOptions): Promise<SalesMonthlyResponse>;
+  /** GET /v1/sales/monthly/:ym */
+  getMonthSalesDetail(ym: string, params: SalesFilterParams, opts?: RequestOptions): Promise<SalesMonthDetailResponse>;
 }

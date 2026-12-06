@@ -10,7 +10,7 @@
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { withBizNoCheckDigit } from '../lib/bizno.js';
-import { todayKst } from '../lib/kst.js';
+import { currentYmKst, todayKst, ymAdd } from '../lib/kst.js';
 import { hashPassword } from '../lib/password.js';
 import type { Storage } from '../storage/index.js';
 import type { Db, Queryable } from './pool.js';
@@ -39,6 +39,7 @@ export interface SeedSummary {
   notices: number;
   clients: number;
   ediRows: number;
+  salesRows: number;
 }
 
 // ───────────────────────── 유틸 ─────────────────────────
@@ -355,12 +356,64 @@ function buildLegacyEdi(now: Date): LegacyEdiSeed[] {
   ];
 }
 
+// ───────────────────────── 매출 ─────────────────────────
+
+/** 매출 샘플 행 (public.sales). 매출월 red_date 는 당월(KST)부터 거슬러 올라가며, 담당자별 거래처·제약사·제품 조합을 결정적으로 만든다. */
+const SALES_COLUMNS = ['hospital_name', 'medicine_name', 'medicine_code', 'medicine_pay', 'medicine_conut', 'fees_one', 'fees_two', 'fees_three', 'fees_four', 'etc', 'manager', 'red_date', 'pharmacist_name', 'reg_ymd', 'order_idx', 'insert_fees'];
+
+function buildSales(now: Date, medicines: unknown[][]): unknown[][] {
+  const rand = rng(20261206);
+  const rows: unknown[][] = [];
+  const currentYm = currentYmKst(now);
+  // 제품: 의약품 샘플에서 약가가 숫자인 것만 (code, name, company, 단가)
+  const products = medicines
+    .map((m) => ({ code: String(m[0]), name: String(m[1]), company: String(m[5]), price: Number(String(m[6]).replace(/,/g, '')) }))
+    .filter((m) => Number.isFinite(m.price) && m.price > 0 && !/^[[★◎]/.test(m.name));
+  const byCompany = new Map<string, typeof products>();
+  for (const p of products) (byCompany.get(p.company) ?? byCompany.set(p.company, []).get(p.company)!).push(p);
+
+  interface Plan { owner: string; hospital: string; companies: string[]; months: number; skip?: number[] }
+  const plans: Plan[] = [
+    // ckp_demo: 거래처별로 다른 제약사 조합. 서울튼튼내과는 14개월 연속, 일부는 최근 몇 달만/중간에 빠짐
+    { owner: 'ckp_demo', hospital: '서울튼튼내과의원', companies: ['한결제약', '서울신약'], months: 14 },
+    { owner: 'ckp_demo', hospital: '한빛소아청소년과의원', companies: ['한결제약', '미래제약'], months: 14, skip: [3, 4] },
+    { owner: 'ckp_demo', hospital: '대전연세정형외과', companies: ['대한바이오팜'], months: 9 },
+    { owner: 'ckp_demo', hospital: '대덕종합병원', companies: ['서울신약', '동진약품', '청운제약'], months: 14 },
+    { owner: 'ckp_demo', hospital: '새봄산부인과의원', companies: ['미래제약'], months: 5 },
+    // 거래처 목록에는 없는 옛 거래처명 (매출 행의 이름을 그대로 쓴다는 점 확인용) — 7개월 전까지만
+    { owner: 'ckp_demo', hospital: '옛둔산가정의학과', companies: ['동진약품'], months: 14, skip: [0, 1, 2, 3, 4, 5, 6] },
+    // ckp_md5: 소유 범위 확인용
+    { owner: 'ckp_md5', hospital: '청주바른내과', companies: ['한결제약', '백두제약'], months: 6 },
+  ];
+  for (const plan of plans) {
+    for (let back = 0; back < plan.months; back++) {
+      if (plan.skip?.includes(back)) continue;
+      const ym = ymAdd(currentYm, -back);
+      // 매출 행은 다음 달 초에 올라온다
+      const regYmd = `${ymAdd(ym, 1)}-${String(2 + Math.floor(rand() * 6)).padStart(2, '0')}`;
+      for (const company of plan.companies) {
+        const list = byCompany.get(company) ?? [];
+        const n = Math.min(list.length, 2 + Math.floor(rand() * 3));
+        for (let i = 0; i < n; i++) {
+          const product = list[(i * 3 + back) % list.length]!;
+          const quantity = 10 + Math.floor(rand() * 290);
+          rows.push([
+            plan.hospital, product.name, product.code, product.price, quantity,
+            30, 25, 20, 0, '', plan.owner, ym, company, regYmd, null, null,
+          ]);
+        }
+      }
+    }
+  }
+  return rows;
+}
+
 // ───────────────────────── 실행 ─────────────────────────
 
 export async function seedDevData(db: Db, opts: SeedOptions): Promise<SeedSummary> {
   const existing = await db.query<{ n: number }>('SELECT count(*)::int AS n FROM public.sys_app_usr_mng');
   if (!opts.force && (existing.rows[0]?.n ?? 0) > 0) {
-    return { seeded: false, users: 0, medicines: 0, notices: 0, clients: 0, ediRows: 0 };
+    return { seeded: false, users: 0, medicines: 0, notices: 0, clients: 0, ediRows: 0, salesRows: 0 };
   }
 
   const bcryptHash = await hashPassword(DEMO_PASSWORD, 10);
@@ -385,6 +438,7 @@ export async function seedDevData(db: Db, opts: SeedOptions): Promise<SeedSummar
   const png = await sharp({ create: { width: 48, height: 32, channels: 3, background: '#0873B9' } }).png().toBuffer();
   const notices = buildNotices(opts.now, png.toString('base64'));
   const clients = buildClients();
+  const sales = buildSales(opts.now, medicines);
   const joinYmd = todayKst(new Date(opts.now.getTime() - 200 * DAY_MS));
 
   await db.tx(async (q) => {
@@ -423,6 +477,8 @@ export async function seedDevData(db: Db, opts: SeedOptions): Promise<SeedSummar
 
     await insertRows(q, 'is_edi', ['edi', 'coalition_company'], [[false, null]]);
 
+    await insertRows(q, 'sales', SALES_COLUMNS, sales);
+
     // idx 오름차순 = 사진 순서가 되도록 한 행씩 넣는다
     for (const row of legacy) {
       await q.query(
@@ -453,6 +509,7 @@ export async function seedDevData(db: Db, opts: SeedOptions): Promise<SeedSummar
     notices: notices.length,
     clients: clients.length,
     ediRows: legacy.length,
+    salesRows: sales.length,
   };
 }
 

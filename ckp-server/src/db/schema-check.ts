@@ -45,7 +45,9 @@ export const OPTIONAL_APP_TABLE_COLUMNS = {
   ckp_app_refresh_token: ['token_id', 'usr_id', 'family_id', 'token_hash', 'issued_at', 'expires_at', 'revoked_at', 'replaced_by'],
 } as const satisfies Record<string, readonly string[]>;
 
-const OPTIONAL_TABLES = ['frees'] as const;
+const OPTIONAL_TABLES = ['frees', 'sales'] as const;
+/** 매출 확인(/v1/sales)에 필요한 public.sales 컬럼 — 하나라도 없으면 503 SCHEMA_NOT_READY */
+export const SALES_COLUMNS = ['idx', 'hospital_name', 'medicine_name', 'medicine_pay', 'medicine_conut', 'manager', 'red_date', 'pharmacist_name'] as const;
 const MEDICINE_TAX_COLUMNS = ['tax', 'tax_2', 'tax_3', 'tax_4'] as const;
 
 export type RequiredTable = keyof typeof REQUIRED_COLUMNS;
@@ -81,6 +83,8 @@ export interface Capabilities {
   medicineTaxColumns: string[];
   /** is_edi.coalition_company 존재 */
   isEdiCoalitionCompany: boolean;
+  /** public.sales 테이블과 매출 확인에 필요한 컬럼(SALES_COLUMNS)이 모두 있음 → /v1/sales 사용 가능 */
+  salesTable: boolean;
   /** 확인한 테이블의 컬럼 정보 (길이 제한 확인 등) */
   columns: Record<string, Record<string, ColumnInfo>>;
 }
@@ -150,6 +154,7 @@ export async function checkSchema(q: Queryable): Promise<Capabilities> {
     freesTable: has('frees', 'idx') && has('frees', 'name') && has('frees', 'list'),
     medicineTaxColumns: MEDICINE_TAX_COLUMNS.filter((c) => has('medicine', c)),
     isEdiCoalitionCompany: has('is_edi', 'coalition_company'),
+    salesTable: SALES_COLUMNS.every((c) => has('sales', c)),
     columns,
   };
 }
@@ -164,6 +169,7 @@ export function describeCapabilities(c: Capabilities): string[] {
     `refresh 토큰 기록 테이블(ckp_app_refresh_token, migrations/002, 선택): ${c.refreshTokenTable ? '있음 → 재발급 시 이전 토큰 폐기·재사용 감지·로그아웃 폐기(재시작 후에도 유지)' : '없음 → 무상태 방식(로그아웃 폐기는 메모리, 서버 재시작 시 초기화)'}`,
     `선택 컬럼 — edi.is_copy: ${yn(c.ediIsCopy)}, mannager_by_hospital.hospital_type: ${yn(c.clientHospitalType)}, is_edi.coalition_company: ${yn(c.isEdiCoalitionCompany)}`,
     `의약품 수수료 — frees 테이블: ${yn(c.freesTable)}, 수수료 컬럼: ${c.medicineTaxColumns.length > 0 ? c.medicineTaxColumns.join(', ') : '없음'}`,
+    `매출 확인 — sales 테이블: ${c.salesTable ? '있음' : '없음 → /v1/sales 사용 불가(503 SCHEMA_NOT_READY)'}`,
   ];
   const awsUrl = c.columns.edi?.aws_url;
   if (awsUrl?.maxLength) lines.push(`edi.aws_url 최대 길이: ${awsUrl.maxLength}자`);

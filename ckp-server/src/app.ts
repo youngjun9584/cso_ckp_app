@@ -46,6 +46,7 @@ import authRoutes from './routes/auth.js';
 import clientsRoutes from './routes/clients.js';
 import ediRoutes from './routes/edi.js';
 import filesRoutes from './routes/files.js';
+import salesRoutes from './routes/sales.js';
 import medicinesRoutes from './routes/medicines.js';
 import metaRoutes from './routes/meta.js';
 import noticesRoutes from './routes/notices.js';
@@ -186,6 +187,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(clientsRoutes, routeOpts('/v1/clients'));
   await app.register(ediRoutes, routeOpts('/v1/edi'));
   await app.register(filesRoutes, routeOpts('/v1/files'));
+  await app.register(salesRoutes, routeOpts('/v1/sales'));
 
   return app;
 }

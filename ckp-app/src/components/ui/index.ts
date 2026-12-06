@@ -26,6 +26,8 @@ export type { ContentLayout, ScreenProps } from './Screen';
 export { SearchBar } from './SearchBar';
 export type { SearchBarProps } from './SearchBar';
 export { SegmentedControl } from './SegmentedControl';
+export { SelectField } from './SelectField';
+export type { SelectFieldProps } from './SelectField';
 export type { SegmentOption, SegmentedControlProps } from './SegmentedControl';
 export { EmptyState, ErrorState, LoadingState, NoResults, Skeleton, SkeletonRows } from './States';
 export type {

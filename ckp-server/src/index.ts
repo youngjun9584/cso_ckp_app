@@ -22,7 +22,7 @@ async function openDatabase(config: AppConfig, storage: ReturnType<typeof create
   const { demoAccountsNotice } = await import('./db/dev-seed.js');
   const dev = await startDevDb({ dataDir: config.devDb.dir, storage });
   const seeded = dev.seed?.seeded
-    ? `샘플 데이터를 새로 넣었습니다 (의약품 ${dev.seed.medicines}, 공지 ${dev.seed.notices}, 거래처 ${dev.seed.clients}, EDI ${dev.seed.ediRows}).`
+    ? `샘플 데이터를 새로 넣었습니다 (의약품 ${dev.seed.medicines}, 공지 ${dev.seed.notices}, 거래처 ${dev.seed.clients}, EDI ${dev.seed.ediRows}, 매출 ${dev.seed.salesRows}).`
     : '기존 개발 DB 데이터를 사용합니다 (초기화: npm run dev:reset).';
   const notice = [`개발용 내장 DB(PGlite) 실행 중: ${dev.dataDir ?? '메모리'} — ${seeded}`, demoAccountsNotice()].join('\n');
   return { db: dev.db, stop: () => dev.stop(), devNotice: notice };
