@@ -1,9 +1,10 @@
 /**
  * 의약품 목록·검색 (앱 첫 화면, DESIGN §6.5)
- * - 검색어: 입력 멈춤 350ms 후 또는 검색 키로 검색, 검색 기준(의약품명·제약사·보험코드·전체)
+ * - 검색어: 입력 멈춤 350ms 후 또는 검색 키로 검색, 기준은 항상 '전체'(의약품명·제약사·보험코드·성분)
  * - 무한 스크롤(30건씩), '총 N건'
  * - 보기 방식: 카드 / 표 (사용자 선택, 기기에 저장). 고르지 않았으면 모바일 = 카드, 넓은 웹 = 표
  * - 좁은 화면에서 표를 고르면 가로로 스크롤해서 본다
+ * - 카드의 성분 버튼을 누르면 그 성분으로 검색한다
  */
 import { useRef, useState, type ReactNode } from 'react';
 import { FlatList, Platform, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
@@ -22,11 +23,11 @@ import {
   Text,
   useContentLayout,
 } from '@/components/ui';
-import type { MedicineSearchField, MedicineSummary } from '@/lib/api';
+import type { MedicineSummary } from '@/lib/api';
 import { useFeatures } from '@/lib/auth';
 import { formatNumber } from '@/lib/format';
 import { colors, radius, shadow, spacing } from '@/theme';
-import { SEARCH_FIELD_OPTIONS, SEARCH_PLACEHOLDER, fieldLabel } from './format';
+import { SEARCH_PLACEHOLDER } from './format';
 import { ListFooter } from './ListFooter';
 import { MedicineCard } from './MedicineCard';
 import { MedicineTableHeader, MedicineTableRow } from './MedicineTable';
@@ -48,10 +49,9 @@ export function MedicineListScreen() {
 
   const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
-  const [field, setField] = useState<MedicineSearchField>('name');
   const [pulling, setPulling] = useState(false);
 
-  const list = useMedicineList(query, field);
+  const list = useMedicineList(query, 'all');
   const items = flattenMedicines(list.data?.pages);
   const total = list.data?.pages[0]?.total ?? 0;
   const searching = list.isPlaceholderData && list.isFetching;
@@ -72,12 +72,11 @@ export function MedicineListScreen() {
     commit('');
   }
 
-  function changeField(next: MedicineSearchField) {
-    setField(next);
-    // 입력 중이던 검색어도 바로 반영한다
-    const q = input.trim();
-    if (q !== query) setQuery(q);
-    if (q) scrollToTop();
+  function searchByIngredient(ingredient: string) {
+    const q = ingredient.trim();
+    if (!q) return;
+    setInput(q);
+    commit(q);
   }
 
   function openDetail(code: string) {
@@ -123,20 +122,10 @@ export function MedicineListScreen() {
       onChangeText={setInput}
       onSubmit={commit}
       onDebouncedChange={commit}
-      placeholder={SEARCH_PLACEHOLDER[field]}
-      accessibilityLabel={`의약품 검색 (검색 기준: ${fieldLabel(field)})`}
+      placeholder={SEARCH_PLACEHOLDER.all}
+      accessibilityLabel="의약품 검색"
       loading={searching}
       style={wide ? styles.searchWide : undefined}
-    />
-  );
-
-  const fieldControl = (
-    <SegmentedControl
-      options={SEARCH_FIELD_OPTIONS}
-      value={field}
-      onChange={changeField}
-      accessibilityLabel="검색 기준"
-      fullWidth={!wide}
     />
   );
 
@@ -153,7 +142,6 @@ export function MedicineListScreen() {
   const toolbar = wide ? (
     <View style={[contentStyle, styles.toolbarWide]}>
       {search}
-      {fieldControl}
       <View style={styles.flex} />
       {countLine}
       {viewControl}
@@ -161,7 +149,6 @@ export function MedicineListScreen() {
   ) : (
     <View style={[contentStyle, styles.toolbar]}>
       {search}
-      {fieldControl}
       <View style={styles.metaRow}>
         {countLine}
         {viewControl}
@@ -223,15 +210,6 @@ export function MedicineListScreen() {
       <View style={contentStyle}>
         {!query ? (
           <EmptyState icon="medkit-outline" title="등록된 의약품이 없습니다." description="관리자가 의약품을 등록하면 이곳에 표시됩니다." />
-        ) : field !== 'all' ? (
-          <EmptyState
-            icon="search-outline"
-            title={`'${query}'에 대한 검색 결과가 없습니다.`}
-            description={`지금은 '${fieldLabel(field)}' 기준으로 찾았습니다. 검색 기준을 '전체'로 바꾸면 제약사·보험코드·성분까지 함께 찾습니다.`}
-            actionLabel="전체 기준으로 다시 검색"
-            actionIcon="swap-horizontal"
-            onAction={() => changeField('all')}
-          />
         ) : (
           <NoResults query={query} description="검색어의 철자를 확인하거나 더 짧은 검색어로 찾아 보세요." onClear={clearSearch} />
         )}
@@ -259,7 +237,9 @@ export function MedicineListScreen() {
         ref={listRef}
         data={items}
         keyExtractor={(m) => m.code}
-        renderItem={({ item }) => <MedicineCard item={item} showFee={showFee} onPress={openDetail} />}
+        renderItem={({ item }) => (
+          <MedicineCard item={item} showFee={showFee} onPress={openDetail} onIngredientPress={searchByIngredient} />
+        )}
         ItemSeparatorComponent={CardSeparator}
         onEndReached={loadMore}
         onEndReachedThreshold={0.6}
