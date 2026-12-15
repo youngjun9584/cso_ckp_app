@@ -5,7 +5,7 @@ import type { FastifyRequest } from 'fastify';
 import type { RouteDeps } from '../../app.js';
 import type { Capabilities } from '../../db/schema-check.js';
 import { AppError } from '../../lib/errors.js';
-import type { FileTokenVariant } from '../../lib/tokens.js';
+import type { FileTokenKind, FileTokenVariant } from '../../lib/tokens.js';
 import { buildFileUrl } from '../../lib/urls.js';
 
 export const SCHEMA_NOT_READY_MESSAGE =
@@ -42,13 +42,16 @@ export function awsUrlMaxLength(caps: Capabilities): number {
 export interface PhotoUrlSigner {
   edi(ediIdx: number, variant: FileTokenVariant): string;
   upload(uploadId: string, variant: FileTokenVariant): string;
+  /** 계정 서류(ckp_app_user_document) */
+  document(documentId: string, variant: FileTokenVariant): string;
 }
 
 export function createPhotoUrlSigner(request: FastifyRequest, deps: RouteDeps, usrId: string): PhotoUrlSigner {
-  const sign = (k: 'u' | 'e', id: string | number, v: FileTokenVariant) =>
+  const sign = (k: FileTokenKind, id: string | number, v: FileTokenVariant) =>
     buildFileUrl(request, deps.config, deps.tokens.signFileToken({ k, id, v, u: usrId }));
   return {
     edi: (ediIdx, variant) => sign('e', ediIdx, variant),
     upload: (uploadId, variant) => sign('u', uploadId, variant),
+    document: (documentId, variant) => sign('d', documentId, variant),
   };
 }

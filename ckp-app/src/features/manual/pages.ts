@@ -386,14 +386,14 @@ export const MANUAL_PAGES: readonly ManualPage[] = [
     title: '계정',
     group: '계정',
     icon: 'person-circle-outline',
-    summary: '내 정보와 연결된 서버를 확인하고 로그아웃합니다.',
+    summary: '내 정보를 확인하고 서류(교육수료증·판촉영업자신고증·사업자등록증)를 등록하며 로그아웃합니다.',
     href: '/account',
     sections: [
       {
-        shot: shot(require('../../../assets/manual/account.png'), require('../../../assets/manual/account-wide.png'), '계정 화면: 사용자 정보, 연결 정보, 로그아웃 버튼'),
+        shot: shot(require('../../../assets/manual/account.png'), require('../../../assets/manual/account-wide.png'), '계정 화면: 사용자 정보, 서류 등록, 로그아웃 버튼'),
         steps: [
           '아이디, 이름, 회사, 연락처, 이메일을 확인합니다. 정보 수정은 관리자에게 요청합니다.',
-          '연결 정보에서 어떤 서버(운영·개발·샘플)에 연결되어 있는지와 앱 버전을 확인합니다.',
+          '서류 등록에서 교육수료증·판촉영업자신고증·사업자등록증 사진을 올립니다. 등록된 서류는 눌러서 크게 볼 수 있고, 다시 올리면 새 사진으로 바뀝니다(이전 사진은 관리자 기록에 남습니다).',
           '로그아웃 버튼을 누르면 확인 후 로그인 화면으로 돌아갑니다.',
         ],
         tips: ['작성 중인 EDI 등록 건이 있으면 로그아웃할 때 함께 지워진다고 안내합니다.'],

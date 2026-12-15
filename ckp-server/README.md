@@ -10,7 +10,7 @@ cp .env.example .env      # 선택 (없어도 개발 기본값으로 실행)
 npm run dev               # http://localhost:4000/v1/meta
 ```
 
-- `DATABASE_URL` 이 없으면 내장 개발 DB(PGlite)를 `.data/pglite` 에 만들고 cso_ckp 모양의 테이블 + 샘플 데이터 + `migrations/001`·`002` 를 적용한다.
+- `DATABASE_URL` 이 없으면 내장 개발 DB(PGlite)를 `.data/pglite` 에 만들고 cso_ckp 모양의 테이블 + 샘플 데이터 + `migrations/001`·`002`·`003` 을 적용한다.
 - 샘플 계정(개발 DB 전용, 비밀번호 모두 `demo1234`): `ckp_demo`(승인, bcrypt) · `ckp_md5`(승인, MD5) · `ckp_wait`(승인 대기)
 - 개발 DB 초기화: `npm run dev:reset`
 - 사진은 `.data/uploads` 에 저장된다(`STORAGE_DRIVER=local`).
@@ -24,7 +24,7 @@ npm run dev               # http://localhost:4000/v1/meta
 | `npm run check:contract` | 앱/서버 `contract.ts` 동일 여부 확인 |
 | `npm run build` / `npm start` | `dist/` 빌드 후 실행 |
 | `npm run db:check` | DB 스키마 읽기 전용 점검 보고서 (필수 항목 누락 시 종료 코드 1) |
-| `npm run db:migrate -- --yes` | `migrations/001_ckp_app_edi.sql`(필수) + `002_ckp_app_refresh_token.sql`(선택) 적용 (`--yes` 없으면 계획만 출력, 하나만: `-- --yes --only=001`). 백업·DBA 검토 후 실행 |
+| `npm run db:migrate -- --yes` | `migrations/001_ckp_app_edi.sql`(필수) + `002_ckp_app_refresh_token.sql`(선택) + `003_ckp_app_user_document.sql`(선택, 계정 서류) 적용 (`--yes` 없으면 계획만 출력, 하나만: `-- --yes --only=003`). 백업·DBA 검토 후 실행 |
 | `npm run cleanup:uploads -- --apply` | 24시간 넘은 미사용 업로드 정리 (`--apply` 없으면 목록만) |
 
 ## 운영 설정 요약

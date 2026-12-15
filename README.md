@@ -10,7 +10,7 @@
 cso_ckp_app/
 ├─ ckp-app/      앱 — Expo SDK 57 · React Native 0.86 · Expo Router · TypeScript
 ├─ ckp-server/   API 서버 — Node 24 · Fastify 5 · pg · TypeScript (인증·권한·업무 처리)
-│   └─ migrations/  001(필수)·002(선택) — 앱 전용 테이블만 추가, 기존 테이블 무변경
+│   └─ migrations/  001(필수)·002·003(선택) — 앱 전용 테이블만 추가, 기존 테이블 무변경
 └─ docs/
     ├─ DESIGN.md      설계 명세(기존 시스템 분석 결과·호환 규칙·결정 사항)
     └─ OPERATIONS.md  운영 DB·사진 저장소 연동 체크리스트

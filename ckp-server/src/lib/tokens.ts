@@ -3,7 +3,7 @@
  *  - access / refresh: JWT HS256(jose), typ 클레임으로 구분. 만료 판단은 주입된 clock 기준.
  *    refresh 는 ckp_app_refresh_token 테이블(migrations/002)이 있으면 DB 에 기록되고(st=1 클레임), 없으면 무상태.
  *  - 파일(이미지) 토큰: HMAC-SHA256 서명 + 만료(기본 1시간). 형식 `<base64url(payload)>.<base64url(sig)>`
- *    payload = { k:'u'|'e', id, v:'thumb'|'full', u:usrId, exp(유닉스 초) }
+ *    payload = { k:'u'|'e'|'d', id, v:'thumb'|'full', u:usrId, exp(유닉스 초) }
  */
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { SignJWT, jwtVerify, errors as joseErrors } from 'jose';
@@ -34,12 +34,12 @@ export interface IssueRefreshOptions {
   stored?: boolean;
 }
 
-export type FileTokenKind = 'u' | 'e'; // u: 업로드 원장(ckp_app_edi_upload), e: edi 행
+export type FileTokenKind = 'u' | 'e' | 'd'; // u: 업로드 원장(ckp_app_edi_upload), e: edi 행, d: 계정 서류(ckp_app_user_document)
 export type FileTokenVariant = 'thumb' | 'full';
 
 export interface FileTokenPayload {
   k: FileTokenKind;
-  /** 'u' → upload_id(uuid), 'e' → edi.idx(숫자 문자열 또는 숫자) */
+  /** 'u' → upload_id(uuid), 'e' → edi.idx(숫자 문자열 또는 숫자), 'd' → document_id(uuid) */
   id: string | number;
   v: FileTokenVariant;
   u: string; // usrId
@@ -180,7 +180,7 @@ function isFilePayload(v: unknown): v is FileTokenPayload {
   if (typeof v !== 'object' || v === null) return false;
   const o = v as Record<string, unknown>;
   return (
-    (o.k === 'u' || o.k === 'e') &&
+    (o.k === 'u' || o.k === 'e' || o.k === 'd') &&
     (typeof o.id === 'string' || typeof o.id === 'number') &&
     (o.v === 'thumb' || o.v === 'full') &&
     typeof o.u === 'string' &&

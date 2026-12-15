@@ -37,6 +37,8 @@ export interface CreateTestAppOptions {
   applyMigration?: boolean;
   /** migrations/002(refresh 토큰 기록) 적용 (기본: applyMigration 과 같음). false → 무상태(메모리) 방식 확인용 */
   refreshTokenTable?: boolean;
+  /** migrations/003(계정 서류 원장) 적용 (기본: applyMigration 과 같음). false → SCHEMA_NOT_READY 확인용 */
+  userDocumentTable?: boolean;
   /** 사용자 상태 캐시 TTL (기본 60초 — clock.advance 또는 app.userStatusCache.invalidate 로 우회) */
   authCacheTtlMs?: number;
 }
@@ -94,6 +96,7 @@ export async function createTestApp(opts: CreateTestAppOptions = {}): Promise<Te
       seed: opts.seed ?? true,
       applyMigration: opts.applyMigration ?? true,
       ...(opts.refreshTokenTable !== undefined ? { applyRefreshTokenMigration: opts.refreshTokenTable } : {}),
+      ...(opts.userDocumentTable !== undefined ? { applyUserDocumentMigration: opts.userDocumentTable } : {}),
       now: clock.now(),
       storage,
     });

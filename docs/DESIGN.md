@@ -193,6 +193,9 @@ test/                   vitest: PGlite 개발 DB 로 app.inject() 통합 테스�
 - `POST /v1/auth/login` → AuthTokensResponse. 로그인 실패 5회/10분 이상이면 429(메모리 카운터).
 - `POST /v1/auth/refresh`, `POST /v1/auth/logout`(204, 쿠키 삭제), `GET /v1/auth/me`.
 - 로그인 성공 시 `last_ymd` 갱신은 하지 않는다(컬럼 존재 미확인 · 관리자 무관).
+- 계정 서류(사용자 요청으로 추가, `routes/account.ts` · `domain/users/documents.ts` · `migrations/003`): `GET /v1/account/documents`(종류별 최신본), `POST /v1/account/documents`(multipart `type`+`file`, 사용자당 30회/분).
+  종류 `educationCertificate`(교육수료증)·`salesAgentRegistration`(판촉영업자신고증)·`businessRegistration`(사업자등록증) ↔ DB `doc_type` 코드. 사진 검증·정규화·썸네일은 EDI 업로드와 동일(processPhoto), 저장 키 `${prefix}/documents/${YYYYMM(KST)}/${documentId}.jpg`.
+  **다시 올려도 이전 행을 지우거나 바꾸지 않는다**(`ckp_app_user_document` 에 행 추가, 앱은 `DISTINCT ON (doc_type)` 최신본만, 관리자 화면은 전체 이력 + `public_url`). 앱에 삭제 기능 없음. 이미지는 `/v1/files` 토큰 `k='d'`(소유자만). 테이블이 없으면 이 두 경로만 503 SCHEMA_NOT_READY.
 
 ### 5.5 조회/등록 라우트
 - `GET /v1/meta` (공개).
@@ -231,8 +234,8 @@ Quill 의 `ql-align-center|right|justify` class 는 `style="text-align:..."` 로
   **거래처 식별**: 앱 제출 건은 `ckp_app_edi_submission.client_idx`(제출 사용자 무관 → 같은 달 인계돼도 이전 담당자 사진이 '등록 완료'로 집계, 상세·내역은 열리지 않음), 이전 방식 등록분은 같은 `edi.user_id` + 정규화(공백·대소문자)한 `hospital_name` = 거래처명. 다른 담당자의 이전 방식 행은 이름만으로 맞추지 않는다. 거래처 삭제 후 재등록(idx 변경)·사업자번호로는 잇지 않는다.
   **유효 사진**: edi 행이 실제로 남아 있고(삭제요청 포함) `reg_ymd` 당월, `COALESCE(is_copy,false)=false`. 1장 이상이면 registered. 제출 헤더·photo_count 는 보지 않는다(관리자가 마지막 행을 지우면 즉시 미등록 → 재등록 가능). 한 SQL 로 집계(거래처별 호출 없음).
   **제출 차단**: `POST /v1/edi/submissions` 트랜잭션에서 재요청 확인(replayed) → is_edi → 거래처 확인 뒤 `pg_advisory_xact_lock('ckp-edi-client-month:'||client_idx||':'||ym)` → 같은 집계로 당월 유효 사진이 있으면 409 `EDI_MONTH_ALREADY_REGISTERED`(details clientIdx/ym/photoCount). 마이그레이션·UNIQUE 제약 없음.
-- `GET /v1/files/:token`: 토큰(HMAC-SHA256, 만료 1시간, payload {k:'u'|'e', id, v:'thumb'|'full', u:usrId})을 검증 →
-  'u' = 업로드 원장의 object/thumb 키를 저장소에서 읽어 전송. 'e' = edi 행(소유 확인) → aws_url 이 앱 저장소 키면 저장소에서, `LEGACY_IMAGE_URL_PREFIXES` 로 시작하는 https 면 서버가 가져와 전달(10MB·10초 제한), `edi_image`(data URL bytea)면 디코드해 전달, 그 외 404.
+- `GET /v1/files/:token`: 토큰(HMAC-SHA256, 만료 1시간, payload {k:'u'|'e'|'d', id, v:'thumb'|'full', u:usrId})을 검증 →
+  'u' = 업로드 원장의 object/thumb 키를 저장소에서 읽어 전송. 'd' = 계정 서류 원장(`ckp_app_user_document`, 토큰 사용자 소유 행만). 'e' = edi 행(소유 확인) → aws_url 이 앱 저장소 키면 저장소에서, `LEGACY_IMAGE_URL_PREFIXES` 로 시작하는 https 면 서버가 가져와 전달(10MB·10초 제한), `edi_image`(data URL bytea)면 디코드해 전달, 그 외 404.
   응답 `Cache-Control: private, max-age=3600`, `Content-Type: image/jpeg` 등.
 - `scripts/cleanup-uploads.ts`: 24시간 넘은 PENDING 업로드의 객체 삭제 후 DELETED 처리(기본 dry-run, `--apply` 필요).
 
@@ -257,7 +260,7 @@ signup.tsx                  회원가입(가입 신청) — 공개 화면. featu
 (app)/edi/_layout.tsx       Stack  ─ index.tsx(상단 탭: 당월 거래처 현황 | 등록 내역, "새 EDI 등록" 버튼) · new.tsx(3단계 등록) · [id].tsx(제출 건 상세)
 (app)/clients/_layout.tsx   Stack  ─ index.tsx · new.tsx(등록) · [idx].tsx(상세)
 (app)/sales/_layout.tsx     Stack  ─ index.tsx(매출 확인: 거래처·제약사 선택 상자 + 기간 + 월별 합계) · [ym].tsx(한 달 상세, ?hospital=&pharmacist=)
-(app)/account.tsx           계정(보조 화면, 탭 아님): 사용자 정보, 연결 서버/모드, 로그아웃 — 헤더 우측 아이콘/사이드바 하단에서 진입
+(app)/account.tsx           계정(보조 화면, 탭 아님): 사용자 정보, 서류 등록(features/account/DocumentsSection: 종류별 썸네일·등록 시각·[촬영]/[앨범], 누르면 크게 보기), 보안, 개인정보·계정 삭제, 로그아웃 — 헤더 우측 아이콘/사이드바 하단에서 진입 (연결 정보 섹션은 2026-12 제거)
 (app)/manual/_layout.tsx    메뉴얼(보조 화면, 탭 아님) Stack ─ index.tsx(화면별 목록) · [page].tsx(스크린샷 + 설명). features/manual/pages.ts 가 내용·스크린샷(assets/manual) 보유.
                             진입: 모든 AppHeader 우측 ? 버튼(현재 경로에 맞는 페이지로, manualPageForPath) · 사이드바 "메뉴얼" · 홈 "앱 사용 메뉴얼" 행
 index.tsx                   → /home 으로 Redirect (로그인 직후 첫 화면도 /home)

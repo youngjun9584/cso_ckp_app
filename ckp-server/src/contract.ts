@@ -150,6 +150,51 @@ export interface ChangePasswordRequest {
   newPassword: string;
 }
 
+// ─────────────────────────────── 계정 서류 ───────────────────────────────
+// 사용자가 계정 화면에서 올리는 서류 사진. 다시 올려도 이전 등록본은 지우지 않는다(DB 이력 보존) —
+// 앱에는 종류별 가장 최근 등록본만 보이고, 관리자 화면은 전체 이력을 본다. 앱에서 삭제는 없다.
+// 서버 테이블(ckp_app_user_document, migrations/003)이 없으면 두 경로 모두 503 SCHEMA_NOT_READY.
+
+export type UserDocumentType = 'educationCertificate' | 'salesAgentRegistration' | 'businessRegistration';
+
+export const USER_DOCUMENT_TYPES: readonly UserDocumentType[] = ['educationCertificate', 'salesAgentRegistration', 'businessRegistration'];
+
+export const USER_DOCUMENT_LABELS: Record<UserDocumentType, string> = {
+  educationCertificate: '교육수료증',
+  salesAgentRegistration: '판촉영업자신고증',
+  businessRegistration: '사업자등록증',
+};
+
+export interface UserDocument {
+  documentId: string; // uuid
+  type: UserDocumentType;
+  bytes: number;
+  width: number;
+  height: number;
+  /** 서명된 썸네일 URL (만료 있음) */
+  thumbUrl: string;
+  /** 서명된 원본 URL (만료 있음) */
+  imageUrl: string;
+  /** 등록 시각 KST 'YYYY-MM-DD HH:mm:ss' */
+  createdAt: string;
+}
+
+/** GET /v1/account/documents — 종류별 가장 최근 등록본만 (등록한 적 없는 종류는 items 에 없다) */
+export interface UserDocumentListResponse {
+  items: UserDocument[];
+}
+
+/**
+ * POST /v1/account/documents  (multipart/form-data, 사진 1장)
+ *   fields: type (UserDocumentType — 파일보다 먼저 보낸다)
+ *   file:   file (image/jpeg 권장; JPEG/PNG/WEBP, 서버가 JPEG 로 정규화)
+ * 201 → UserDocumentUploadResponse (새 행 추가; 이전 등록본은 그대로 남는다)
+ * 400 VALIDATION_FAILED(fields.type·file) · 413 FILE_TOO_LARGE · 415 UNSUPPORTED_FILE_TYPE · 422 IMAGE_TOO_SMALL/IMAGE_DECODE_FAILED
+ */
+export interface UserDocumentUploadResponse {
+  document: UserDocument;
+}
+
 // ─────────────────────────────── 회원가입 ───────────────────────────────
 // 기존 업무 방식(참고 Next.js·구 앱)과 동일하게 sys_app_usr_mng 에 승인 대기(apr_yn='N')로 등록한다.
 // 관리자가 기존 관리자 화면(앱 회원 관리)에서 승인(apr_yn='Y')해야 로그인할 수 있다. 가입 직후 토큰은 발급하지 않는다.

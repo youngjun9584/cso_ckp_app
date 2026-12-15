@@ -22,7 +22,7 @@
  *   dataSource   'production' | 'development' (/v1/meta)
  *
  * 라우트 접두어: meta → /v1/meta, auth → /v1/auth, medicines → /v1/medicines, notices → /v1/notices,
- *               clients → /v1/clients, edi → /v1/edi, files → /v1/files
+ *               clients → /v1/clients, edi → /v1/edi, files → /v1/files, account → /v1/account, sales → /v1/sales
  * 오류는 AppError 를 throw 하면 전역 처리기가 ApiErrorBody 로 응답한다(lib/errors.ts).
  * 입력 검증은 parseInput(zodSchema, request.body|query|params) (lib/validation.ts).
  * JSON 응답에는 기본 `Cache-Control: no-store` 가 붙는다(라우트가 직접 지정하면 그 값 유지).
@@ -42,6 +42,7 @@ import { loggerOptions } from './lib/logger.js';
 import { createTokenService, type TokenService } from './lib/tokens.js';
 import { setupAuth } from './plugins/auth.js';
 import type { Storage } from './storage/index.js';
+import accountRoutes from './routes/account.js';
 import authRoutes from './routes/auth.js';
 import clientsRoutes from './routes/clients.js';
 import ediRoutes from './routes/edi.js';
@@ -182,6 +183,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   const routeOpts = (prefix: string): RouteOptions => ({ prefix, deps });
   await app.register(metaRoutes, routeOpts('/v1/meta'));
   await app.register(authRoutes, routeOpts('/v1/auth'));
+  await app.register(accountRoutes, routeOpts('/v1/account'));
   await app.register(medicinesRoutes, routeOpts('/v1/medicines'));
   await app.register(noticesRoutes, routeOpts('/v1/notices'));
   await app.register(clientsRoutes, routeOpts('/v1/clients'));

@@ -14,6 +14,7 @@ import type {
   LoginRequest,
   RefreshRequest,
   RegisterResponse,
+  UserDocumentUploadResponse,
 } from './contract';
 import { ApiError, MSG, parseJsonSafe, toApiError } from './errors';
 import { xhrUpload } from './upload';
@@ -195,23 +196,43 @@ export function createHttpApi(options: HttpApiOptions): CkpApi {
     return unwrap<T>(res);
   }
 
-  async function uploadOnce(
+  async function uploadOnce<T>(
+    path: string,
     file: UploadFile,
-    clientPhotoId: string,
+    fields: Record<string, string>,
     onProgress: UploadProgressHandler | undefined,
     signal: AbortSignal | undefined,
-  ): Promise<EdiUploadResponse> {
+  ): Promise<T> {
     const token = tokens.getAccessToken();
     const result = await xhrUpload({
-      url: buildUrl('/v1/edi/uploads'),
+      url: buildUrl(path),
       file,
-      fields: { clientPhotoId },
+      fields,
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       onProgress,
       signal,
       timeoutMs: options.uploadTimeoutMs ?? 90_000,
     });
-    return result.body as EdiUploadResponse;
+    return result.body as T;
+  }
+
+  /** multipart 업로드: access 토큰 확인 → 1회 전송, 401 이면 refresh 후 1회 재시도 */
+  async function uploadWithAuth<T>(
+    path: string,
+    file: UploadFile,
+    fields: Record<string, string>,
+    onProgress: UploadProgressHandler | undefined,
+    signal: AbortSignal | undefined,
+  ): Promise<T> {
+    await ensureAccessToken();
+    try {
+      return await uploadOnce<T>(path, file, fields, onProgress, signal);
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 401) throw error;
+      const refreshed = await ensureRefreshed();
+      if (!refreshed) throw expireSession();
+      return uploadOnce<T>(path, file, fields, onProgress, signal);
+    }
   }
 
   const api: CkpApi = {
@@ -320,17 +341,12 @@ export function createHttpApi(options: HttpApiOptions): CkpApi {
     getEdiStatus: (opts) => request('/v1/edi/status', { signal: opts?.signal }),
     getEdiMonthOptions: (opts) => request('/v1/edi/month-options', { signal: opts?.signal }),
 
-    async uploadEdiPhoto(file, clientPhotoId, onProgress, signal) {
-      await ensureAccessToken();
-      try {
-        return await uploadOnce(file, clientPhotoId, onProgress, signal);
-      } catch (error) {
-        if (!(error instanceof ApiError) || error.status !== 401) throw error;
-        const refreshed = await ensureRefreshed();
-        if (!refreshed) throw expireSession();
-        return uploadOnce(file, clientPhotoId, onProgress, signal);
-      }
-    },
+    uploadEdiPhoto: (file, clientPhotoId, onProgress, signal) =>
+      uploadWithAuth<EdiUploadResponse>('/v1/edi/uploads', file, { clientPhotoId }, onProgress, signal),
+
+    listMyDocuments: (opts) => request('/v1/account/documents', { signal: opts?.signal }),
+    uploadMyDocument: (file, type, onProgress, signal) =>
+      uploadWithAuth<UserDocumentUploadResponse>('/v1/account/documents', file, { type }, onProgress, signal),
 
     createEdiSubmission: (body, idempotencyKey, opts) =>
       request('/v1/edi/submissions', {

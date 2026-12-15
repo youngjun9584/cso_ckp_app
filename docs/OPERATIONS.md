@@ -38,11 +38,12 @@ npm run db:match-managers -- --apply  # 빠진 승인 사용자 manager 행 추�
 ```bash
 cd ckp-server
 npm run db:migrate            # 적용 계획만 출력
-npm run db:migrate -- --yes   # 001_ckp_app_edi.sql(필수)·002_ckp_app_refresh_token.sql(선택) 적용 (기존 테이블은 변경하지 않음, 001만: -- --yes --only=001)
+npm run db:migrate -- --yes   # 001_ckp_app_edi.sql(필수)·002_ckp_app_refresh_token.sql(선택)·003_ckp_app_user_document.sql(선택) 적용 (기존 테이블은 변경하지 않음, 하나만: -- --yes --only=003)
 npm run db:check              # 다시 확인 → 서버 재시작(기능 확인 결과는 시작 시 1회 읽음)
 ```
 
 - 추가되는 테이블: `ckp_app_edi_upload`, `ckp_app_edi_submission`, `ckp_app_edi_submission_photo` (002 선택: `ckp_app_refresh_token` — 없으면 refresh 토큰은 무상태, 롤백 `migrations/002_ckp_app_refresh_token.rollback.sql`)
+- 003 선택: `ckp_app_user_document` — 계정 화면 서류(교육수료증·판촉영업자신고증·사업자등록증) 원장. 올릴 때마다 행이 추가되고 이전 행은 남는다(이력). 관리자 화면은 `usr_id` 별 전체 이력을 `created_at DESC` 로 조회하고 `public_url`(S3 공개 URL)로 이미지를 연다(파일 안 SQL 예시 참고). 없으면 `/v1/account/documents` 만 `503 SCHEMA_NOT_READY`. 롤백 `migrations/003_ckp_app_user_document.rollback.sql`
 - 롤백: `migrations/001_ckp_app_edi.rollback.sql` (앱 전용 테이블만 삭제, `edi` 행과 사진 파일은 남음)
 - 마이그레이션 전에는 의약품·공지·거래처는 동작하고, EDI 등록/내역은 `503 SCHEMA_NOT_READY` 로 명확히 실패한다.
 

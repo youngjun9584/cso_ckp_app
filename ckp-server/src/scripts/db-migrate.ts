@@ -2,7 +2,8 @@
  * npm run db:migrate [-- --yes] [-- --only=001|002] — 앱 전용 테이블 마이그레이션(추가 전용) 적용.
  *   001_ckp_app_edi.sql            EDI 제출 묶음·사진 순번·업로드 원장 (필수 — 없으면 EDI 제출/내역 503)
  *   002_ckp_app_refresh_token.sql  refresh 토큰 기록 (선택 — 없으면 무상태 방식으로 동작)
- *   --yes 가 없으면 무엇을 할지만 출력하고 종료한다(아무것도 바꾸지 않음). 두 파일 모두 IF NOT EXISTS 라 다시 실행해도 안전하다.
+ *   003_ckp_app_user_document.sql  계정 서류 원장 (선택 — 없으면 계정 화면 서류 등록만 503)
+ *   --yes 가 없으면 무엇을 할지만 출력하고 종료한다(아무것도 바꾸지 않음). 모든 파일이 IF NOT EXISTS 라 다시 실행해도 안전하다.
  *   --only=001 처럼 하나만 적용할 수 있다.
  *   대상은 DATABASE_URL (개발용 내장 DB 는 서버 시작 시 자동 적용되므로 대상이 아니다).
  *   적용 전 운영 DB 백업 및 DBA 검토 필수. 롤백: migrations/00N_*.rollback.sql
@@ -17,7 +18,7 @@ import { checkSchema, describeCapabilities, type Capabilities } from '../db/sche
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 interface Migration {
-  id: '001' | '002';
+  id: '001' | '002' | '003';
   file: string;
   summary: string;
   /** 적용 후 확인 */
@@ -39,6 +40,13 @@ const MIGRATIONS: Migration[] = [
     summary: '새 테이블(없을 때만 생성): ckp_app_refresh_token (+ 인덱스) — 선택: refresh 토큰 재발급 시 폐기·재사용 감지·로그아웃 폐기 유지',
     applied: (c) => c.refreshTokenTable,
     status: (c) => (c.refreshTokenTable ? '이미 있음' : '없음 (무상태 방식으로 동작 중)'),
+  },
+  {
+    id: '003',
+    file: path.join(root, 'migrations', '003_ckp_app_user_document.sql'),
+    summary: '새 테이블(없을 때만 생성): ckp_app_user_document (+ 인덱스) — 선택: 계정 화면 서류(교육수료증·판촉영업자신고증·사업자등록증) 등록, 이력 보존',
+    applied: (c) => c.userDocumentTable,
+    status: (c) => (c.userDocumentTable ? '이미 있음' : '없음 (계정 서류 등록 503 SCHEMA_NOT_READY)'),
   },
 ];
 

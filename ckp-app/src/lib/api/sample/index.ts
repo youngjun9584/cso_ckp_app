@@ -29,6 +29,8 @@ import {
   type NoticeDetail,
   type NoticeSummary,
   type Paged,
+  type UserDocument,
+  USER_DOCUMENT_TYPES,
 } from '../contract';
 import { DEFAULT_EDI_LIMITS, DEFAULT_FEATURES } from '../defaults';
 import { ApiError, type ApiClientErrorCode } from '../errors';
@@ -94,6 +96,10 @@ const EDI_DISABLED_MESSAGE = '현재 EDI 등록이 중단되어 있습니다. �
 const SAMPLE_FAIL_ATTEMPTS = 3;
 const SESSION_KEY = 'ckp.sample.session';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+interface DocumentRecord extends UserDocument {
+  owner: string;
+}
 
 interface UploadRecord extends EdiUpload {
   owner: string;
@@ -265,6 +271,8 @@ export function createSampleApi(options: SampleApiOptions): CkpApi {
   let nextClientIdx = 5000 + clients.length + 1;
   const submissions: EdiSubmissionDetail[] = buildSampleSubmissions(clients, nextEdiIdx);
   const uploadsByClientId = new Map<string, UploadRecord>();
+  /** 계정 서류: 올린 순서대로 쌓인다(이력). 조회는 종류별 마지막 것만 */
+  const documents: DocumentRecord[] = [];
   const uploadsById = new Map<string, UploadRecord>();
   const idempotency = new Map<string, { hash: string; submissionId: string }>();
   const seenPhotoIds = new Set<string>();
@@ -692,6 +700,50 @@ export function createSampleApi(options: SampleApiOptions): CkpApi {
       uploadsById.set(record.uploadId, record);
       const { owner: _o, imageUrl: _i, used: _u, ...upload } = record;
       return { upload: clone(upload), reused: false };
+    },
+
+    // ── 계정 서류 ── (올릴 때마다 추가, 조회는 종류별 최신본만 — 서버와 같은 규칙)
+    async listMyDocuments(opts) {
+      await delay(opts?.signal);
+      const user = requireUser();
+      const items = USER_DOCUMENT_TYPES.flatMap((type) => {
+        const mine = documents.filter((d) => d.owner === user.usrId && d.type === type);
+        const latest = mine[mine.length - 1];
+        if (!latest) return [];
+        const { owner: _o, ...doc } = latest;
+        return [clone(doc)];
+      });
+      return { items };
+    },
+
+    async uploadMyDocument(file, type, onProgress, signal) {
+      const user = requireUser();
+      if (!USER_DOCUMENT_TYPES.includes(type)) {
+        fail(400, 'VALIDATION_FAILED', '서류 종류가 올바르지 않습니다.', { fields: { type: '서류 종류가 올바르지 않습니다.' } });
+      }
+      if (!DEFAULT_EDI_LIMITS.acceptedUploadTypes.includes(file.type)) {
+        fail(415, 'UNSUPPORTED_FILE_TYPE', '지원하지 않는 파일 형식입니다. JPG, PNG, WEBP 사진만 올릴 수 있습니다.');
+      }
+      if (file.bytes && file.bytes > DEFAULT_EDI_LIMITS.photoMaxBytes) {
+        fail(413, 'FILE_TOO_LARGE', '사진 용량이 너무 큽니다. 15MB 이하의 사진을 올려 주세요.');
+      }
+      const total = file.bytes && file.bytes > 0 ? file.bytes : 650_000;
+      await simulateProgress(total, onProgress, signal, 1);
+      const uri = await stableImageUri(file);
+      const record: DocumentRecord = {
+        documentId: Crypto.randomUUID(),
+        type,
+        bytes: total,
+        width: file.width ?? 1240,
+        height: file.height ?? 1754,
+        thumbUrl: uri,
+        imageUrl: uri,
+        createdAt: kstDateTime(),
+        owner: user.usrId,
+      };
+      documents.push(record);
+      const { owner: _o, ...doc } = record;
+      return { document: clone(doc) };
     },
 
     async createEdiSubmission(body, idempotencyKey, opts) {

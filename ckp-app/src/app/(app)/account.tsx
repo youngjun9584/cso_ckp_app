@@ -1,43 +1,21 @@
 import { useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
-import Constants from 'expo-constants';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 
-import {
-  AppHeader,
-  Badge,
-  Button,
-  Card,
-  ErrorState,
-  InfoRow,
-  Screen,
-  SectionTitle,
-  Text,
-  confirm,
-  toast,
-  type BadgeTone,
-} from '@/components/ui';
+import { AppHeader, Button, Card, InfoRow, Screen, SectionTitle, Text, confirm, toast } from '@/components/ui';
+import { DocumentsSection } from '@/features/account/DocumentsSection';
 import { signOutWarning } from '@/features/edi/draft/progress';
 import { ediDraftStore } from '@/features/edi/draft/store';
 import { getApi, getErrorMessage } from '@/lib/api';
 import { sampleSettings, useSampleSettings } from '@/lib/api/sample';
-import { useAuth, useDataSource, useMeta, type DataSourceKind } from '@/lib/auth';
+import { useAuth } from '@/lib/auth';
 import { config } from '@/lib/config';
 import { colors, spacing, useIsWide } from '@/theme';
-
-const SOURCE_TONE: Record<DataSourceKind, BadgeTone> = {
-  sample: 'accent',
-  development: 'teal',
-  production: 'success',
-  unknown: 'neutral',
-};
 
 export default function AccountScreen() {
   const wide = useIsWide();
   const { user, signOut } = useAuth();
-  const meta = useMeta();
-  const source = useDataSource();
   const sample = useSampleSettings();
   const [signingOut, setSigningOut] = useState(false);
 
@@ -86,8 +64,6 @@ export default function AccountScreen() {
     }
   }
 
-  const storage = meta.data?.storage === 's3' ? '객체 저장소(S3)' : meta.data?.storage === 'local' ? '서버 로컬 디스크(개발용)' : null;
-
   return (
     <Screen header={<AppHeader title="계정" back={!wide} backHref="/home" maxWidth={720} />} scroll maxWidth={720}>
       <View style={styles.stack}>
@@ -114,20 +90,7 @@ export default function AccountScreen() {
           </View>
         </Card>
 
-        <SectionTitle title="연결 정보" />
-        <Card>
-          <InfoRow label="데이터">
-            <Badge label={source.label} tone={SOURCE_TONE[source.kind]} size="md" />
-          </InfoRow>
-          <InfoRow label="API 주소" value={config.apiBaseUrl ?? '없음 (앱 안의 샘플 데이터 사용)'} />
-          <InfoRow label="API 버전" value={meta.data?.apiVersion} />
-          <InfoRow label="사진 저장소" value={config.apiMode === 'live' ? storage : null} />
-          <InfoRow label="서버 시각" value={config.apiMode === 'live' ? meta.data?.serverTime : null} />
-          <InfoRow label="앱 버전" value={Constants.expoConfig?.version ?? null} divider={false} />
-          {meta.isError ? (
-            <ErrorState compact error={meta.error} title="서버 정보를 확인하지 못했습니다" onRetry={() => void meta.refetch()} retrying={meta.isFetching} />
-          ) : null}
-        </Card>
+        <DocumentsSection disabled={signingOut || deleting} />
 
         {config.apiMode === 'sample' ? (
           <>

@@ -38,6 +38,12 @@ export function ediObjectKeys(prefix: string, yyyymm: string, uploadId: string):
   return { objectKey: `${base}.jpg`, thumbKey: `${base}_thumb.jpg` };
 }
 
+/** 계정 서류 원본·썸네일 키: `${prefix}/documents/${YYYYMM}/${documentId}.jpg` / `..._thumb.jpg` */
+export function userDocumentKeys(prefix: string, yyyymm: string, documentId: string): { objectKey: string; thumbKey: string } {
+  const base = `${prefix.replace(/^\/+|\/+$/g, '')}/documents/${yyyymm}/${documentId}`;
+  return { objectKey: `${base}.jpg`, thumbKey: `${base}_thumb.jpg` };
+}
+
 export function createStorage(config: AppConfig): Storage {
   if (config.storage.driver === 's3') {
     return new S3Storage({

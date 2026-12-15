@@ -1,6 +1,7 @@
 /**
  * 서명 토큰(GET /v1/files/:token) → 이미지 바이트. DESIGN §5.7
  *  'u' 업로드 원장: object/thumb 키를 저장소에서 읽는다.
+ *  'd' 계정 서류 원장(ckp_app_user_document): 토큰 사용자의 행이면 object/thumb 키를 저장소에서 읽는다.
  *  'e' edi 행(소유 확인): 현재 edi.aws_url 기준
  *     1) 이 서버 저장소의 URL(S3 공개 URL 또는 'local:' 키) → 저장소에서 읽기
  *     2) LEGACY_IMAGE_URL_PREFIXES 로 시작하는 https → 서버가 가져와 전달(10MB·10초, 리다이렉트 불허)
@@ -291,9 +292,36 @@ async function ediImage(deps: Deps, payload: FileTokenPayload, log: FastifyBaseL
   return thumb.payload;
 }
 
+interface DocumentFileRow {
+  usr_id: string;
+  storage_driver: string;
+  object_key: string;
+  thumb_key: string;
+}
+
+/** 'd' 계정 서류: 토큰 사용자의 행만. 저장된 썸네일이 없으면 원본으로 즉석 생성 */
+async function documentImage(deps: Deps, payload: FileTokenPayload, log: FastifyBaseLogger): Promise<ImagePayload | null> {
+  if (!deps.capabilities.userDocumentTable || typeof payload.id !== 'string' || !isUuid(payload.id)) return null;
+  const { rows } = await deps.db.query<DocumentFileRow>(
+    `SELECT usr_id, storage_driver, object_key, thumb_key FROM public.ckp_app_user_document WHERE document_id = $1::uuid`,
+    [normalizeUuid(payload.id)],
+  );
+  const r = rows[0];
+  if (!r || r.usr_id !== payload.u || r.storage_driver !== deps.storage.driver) return null;
+  if (payload.v === 'thumb') {
+    const thumb = typed(await deps.storage.getBuffer(r.thumb_key));
+    if (thumb) return thumb;
+  }
+  const full = typed(await deps.storage.getBuffer(r.object_key));
+  if (!full) return null;
+  return payload.v === 'thumb' ? (await toThumb(full, log)).payload : full;
+}
+
 /** 토큰 payload(서명·만료 검증 완료)에 해당하는 이미지. 없거나 권한이 없으면 null */
 export async function resolveFileImage(deps: Deps, payload: FileTokenPayload, log: FastifyBaseLogger): Promise<ImagePayload | null> {
-  return payload.k === 'u' ? uploadImage(deps, payload, log) : ediImage(deps, payload, log);
+  if (payload.k === 'u') return uploadImage(deps, payload, log);
+  if (payload.k === 'd') return documentImage(deps, payload, log);
+  return ediImage(deps, payload, log);
 }
 
 /** 테스트용: 썸네일 캐시 비우기 */

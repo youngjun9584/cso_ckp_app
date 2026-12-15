@@ -31,6 +31,9 @@ import type {
   SalesFilterOptions,
   SalesMonthDetailResponse,
   SalesMonthlyResponse,
+  UserDocumentListResponse,
+  UserDocumentType,
+  UserDocumentUploadResponse,
 } from './contract';
 
 export interface RequestOptions {
@@ -133,6 +136,15 @@ export interface CkpApi {
    * 400 VALIDATION_FAILED(fields) · 401 INVALID_CREDENTIALS(현재 비번 불일치, fields.currentPassword)
    */
   changePassword(body: ChangePasswordRequest, opts?: RequestOptions): Promise<void>;
+
+  // ── 계정 서류 ── (ckp_app_user_document 가 없으면 503 SCHEMA_NOT_READY)
+  /** GET /v1/account/documents — 종류별 가장 최근 등록본 */
+  listMyDocuments(opts?: RequestOptions): Promise<UserDocumentListResponse>;
+  /**
+   * POST /v1/account/documents (multipart, 사진 1장) → 201. 이전 등록본은 서버에 그대로 남는다(이력).
+   * 진행률은 onProgress, 취소는 signal. 타임아웃 90초.
+   */
+  uploadMyDocument(file: UploadFile, type: UserDocumentType, onProgress?: UploadProgressHandler, signal?: AbortSignal): Promise<UserDocumentUploadResponse>;
 
   // ── 회원가입 ── (인증 불필요, 토큰을 발급·저장하지 않는다)
   /** GET /v1/auth/check-id?usrId= — 형식이 틀리면 400 VALIDATION_FAILED(fields.usrId) */
