@@ -20,7 +20,8 @@
     "db:check": "tsx --env-file-if-exists=.env src/scripts/db-check.ts",
     "db:match-managers": "tsx --env-file-if-exists=.env src/scripts/db-match-managers.ts",
     "db:migrate": "tsx --env-file-if-exists=.env src/scripts/db-migrate.ts",
-    "cleanup:uploads": "tsx --env-file-if-exists=.env src/scripts/cleanup-uploads.ts"
+    "cleanup:uploads": "tsx --env-file-if-exists=.env src/scripts/cleanup-uploads.ts",
+    "purge:deleted-accounts": "tsx --env-file-if-exists=.env src/scripts/purge-deleted-accounts.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1139.0",

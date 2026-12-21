@@ -6,7 +6,7 @@
  *   const dev = await startDevDb({ dataDir: null });             // 인메모리 (테스트)
  *   dev.db.query(...); await dev.stop();
  *
- * 적용 순서: dev-schema.sql(IF NOT EXISTS) → migrations/001_ckp_app_edi.sql → 002_ckp_app_refresh_token.sql → 003_ckp_app_user_document.sql → 샘플 데이터(최초 1회)
+ * 적용 순서: dev-schema.sql(IF NOT EXISTS) → migrations/001_ckp_app_edi.sql → 002_ckp_app_refresh_token.sql → 003_ckp_app_user_document.sql → 004_account_deletion.sql → 샘플 데이터(최초 1회)
  * 세션 TimeZone 은 UTC 로 고정한다(운영 RDS 기본값과 같게 — KST 변환을 빼먹은 SQL 을 개발 중에 드러내기 위해).
  */
 import { existsSync } from 'node:fs';
@@ -25,6 +25,7 @@ export const PROJECT_ROOT = path.resolve(moduleDir, '..', '..');
 export const MIGRATION_001 = path.join(PROJECT_ROOT, 'migrations', '001_ckp_app_edi.sql');
 export const MIGRATION_002 = path.join(PROJECT_ROOT, 'migrations', '002_ckp_app_refresh_token.sql');
 export const MIGRATION_003 = path.join(PROJECT_ROOT, 'migrations', '003_ckp_app_user_document.sql');
+export const MIGRATION_004 = path.join(PROJECT_ROOT, 'migrations', '004_account_deletion.sql');
 
 function devSchemaPath(): string {
   const candidates = [path.join(moduleDir, 'dev-schema.sql'), path.join(PROJECT_ROOT, 'src', 'db', 'dev-schema.sql')];
@@ -76,6 +77,7 @@ export async function startDevDb(opts: StartDevDbOptions): Promise<DevDbHandle> 
     if (opts.applyMigration !== false) await pglite.exec(await readFile(MIGRATION_001, 'utf8'));
     if (opts.applyRefreshTokenMigration ?? (opts.applyMigration !== false)) await pglite.exec(await readFile(MIGRATION_002, 'utf8'));
     if (opts.applyUserDocumentMigration ?? (opts.applyMigration !== false)) await pglite.exec(await readFile(MIGRATION_003, 'utf8'));
+    if (opts.applyMigration !== false) await pglite.exec(await readFile(MIGRATION_004, 'utf8'));
   } catch (err) {
     await pglite.close().catch(() => undefined);
     throw err;

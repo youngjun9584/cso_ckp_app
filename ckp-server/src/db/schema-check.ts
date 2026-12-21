@@ -53,7 +53,10 @@ export const USER_DOCUMENT_TABLE_COLUMNS = {
   ],
 } as const satisfies Record<string, readonly string[]>;
 
-const OPTIONAL_TABLES = ['frees', 'sales'] as const;
+/** 계정 영구 삭제 보조 테이블(migrations/004) — 없으면 계정 삭제만 503 SCHEMA_NOT_READY (domain/users/deletion.ts 가 직접 확인) */
+export const ACCOUNT_DELETION_TABLES = ['ckp_app_deleted_account', 'ckp_app_deleted_login', 'ckp_app_object_deletion'] as const;
+
+const OPTIONAL_TABLES = ['frees', 'sales', ...ACCOUNT_DELETION_TABLES] as const;
 /** 매출 확인(/v1/sales)에 필요한 public.sales 컬럼 — 하나라도 없으면 503 SCHEMA_NOT_READY */
 export const SALES_COLUMNS = ['idx', 'hospital_name', 'medicine_name', 'medicine_pay', 'medicine_conut', 'manager', 'red_date', 'pharmacist_name'] as const;
 const MEDICINE_TAX_COLUMNS = ['tax', 'tax_2', 'tax_3', 'tax_4'] as const;
@@ -83,6 +86,8 @@ export interface Capabilities {
   refreshTokenTable: boolean;
   /** 계정 서류 원장(migrations/003, 선택) → 있으면 /v1/account/documents 사용 가능 */
   userDocumentTable: boolean;
+  /** 계정 영구 삭제 보조 테이블 3개(migrations/004) 모두 있음 */
+  accountDeletionTables: boolean;
   /** edi.is_copy 컬럼 존재 (있으면 INSERT 시 false 기록) */
   ediIsCopy: boolean;
   /** mannager_by_hospital.hospital_type 존재 (거래처 구분) */
@@ -160,6 +165,7 @@ export async function checkSchema(q: Queryable): Promise<Capabilities> {
     missingAppTables,
     refreshTokenTable: missingFor(OPTIONAL_APP_TABLE_COLUMNS).length === 0,
     userDocumentTable: missingFor(USER_DOCUMENT_TABLE_COLUMNS).length === 0,
+    accountDeletionTables: ACCOUNT_DELETION_TABLES.every((t) => has(t)),
     ediIsCopy: has('edi', 'is_copy'),
     clientHospitalType: has('mannager_by_hospital', 'hospital_type'),
     freesTable: has('frees', 'idx') && has('frees', 'name') && has('frees', 'list'),
@@ -179,6 +185,7 @@ export function describeCapabilities(c: Capabilities): string[] {
     `앱 전용 테이블(ckp_app_*, migrations/001): ${c.ediAppTables ? '있음' : `없음 → EDI 제출/내역 기능 사용 불가 (npm run db:migrate 필요) [${c.missingAppTables.join(', ')}]`}`,
     `refresh 토큰 기록 테이블(ckp_app_refresh_token, migrations/002, 선택): ${c.refreshTokenTable ? '있음 → 재발급 시 이전 토큰 폐기·재사용 감지·로그아웃 폐기(재시작 후에도 유지)' : '없음 → 무상태 방식(로그아웃 폐기는 메모리, 서버 재시작 시 초기화)'}`,
     `계정 서류 원장(ckp_app_user_document, migrations/003, 선택): ${c.userDocumentTable ? '있음 → 계정 화면 서류 등록 사용 가능' : '없음 → /v1/account/documents 사용 불가(503 SCHEMA_NOT_READY)'}`,
+    `계정 삭제 보조 테이블(ckp_app_deleted_*, migrations/004): ${c.accountDeletionTables ? '있음' : '없음 → 계정 영구 삭제 503 SCHEMA_NOT_READY'}`,
     `선택 컬럼 — edi.is_copy: ${yn(c.ediIsCopy)}, mannager_by_hospital.hospital_type: ${yn(c.clientHospitalType)}, is_edi.coalition_company: ${yn(c.isEdiCoalitionCompany)}`,
     `의약품 수수료 — frees 테이블: ${yn(c.freesTable)}, 수수료 컬럼: ${c.medicineTaxColumns.length > 0 ? c.medicineTaxColumns.join(', ') : '없음'}`,
     `매출 확인 — sales 테이블: ${c.salesTable ? '있음' : '없음 → /v1/sales 사용 불가(503 SCHEMA_NOT_READY)'}`,

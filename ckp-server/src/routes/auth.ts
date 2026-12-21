@@ -388,7 +388,7 @@ export default async function authRoutes(app: FastifyInstance, opts: RouteOption
     },
     async (request): Promise<CheckUserIdResponse> => {
       const { usrId } = parseInput(CheckUserIdQuery, request.query ?? {});
-      const taken = await isUserIdTaken(db, usrId);
+      const taken = await isUserIdTaken(db, usrId, clock.now());
       return { usrId, available: !taken, message: taken ? REGISTER_MESSAGES.idTaken : REGISTER_MESSAGES.idAvailable };
     },
   );
@@ -416,13 +416,14 @@ export default async function authRoutes(app: FastifyInstance, opts: RouteOption
       }
 
       // bcrypt 비용을 쓰기 전에 먼저 확인 (최종 확인은 insertPendingUser 의 잠금 안에서 다시 한다)
-      if (await isUserIdTaken(db, input.usrId)) throw duplicateUserIdError();
+      if (await isUserIdTaken(db, input.usrId, clock.now())) throw duplicateUserIdError();
 
       const passwordHash = await passwordStep(() => hashPassword(input.password), REGISTER_BUSY_MESSAGE);
       await insertPendingUser(db, input, {
         passwordHash,
         roleId: registration.roleId,
         joinYmd: todayKst(clock.now()),
+        now: clock.now(),
       });
       registerGlobal.recordFailure(REGISTER_GLOBAL_KEY); // 가입 완료 1건 기록 (이름은 실패 카운터지만 시간창 계수기로 사용)
       app.userStatusCache.invalidate(input.usrId);

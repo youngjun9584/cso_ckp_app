@@ -1,3 +1,4 @@
+import { lockAccount } from '../users/deletion.js';
 /**
  * EDI 제출 (DESIGN §2.5, §3.3, §3.4, §5.7)
  *  한 트랜잭션: advisory lock(사용자+Idempotency-Key) → 재요청 확인(같은 해시 → 기존 결과, 다르면 409)
@@ -189,6 +190,7 @@ export async function createSubmission(
   const insertEdi = insertEdiSql(capabilities.ediIsCopy);
 
   return db.tx(async (q) => {
+    await lockAccount(q, usrId);
     await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`ckp-edi-submission:${usrId}:${input.idempotencyKey}`]);
     await matchManagers(q, usrId);
 

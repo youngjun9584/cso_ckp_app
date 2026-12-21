@@ -18,6 +18,7 @@
  *     요청 본문의 다른 항목(aprYn, roleId 등)은 무시한다. 계좌·신분증·사진 정보는 받지 않는다.
  */
 import { z } from 'zod';
+import { loginDeleted } from './deletion.js';
 import type { Db, Queryable } from '../../db/pool.js';
 import { AppError } from '../../lib/errors.js';
 import { koreanErrorMap, zodFields } from '../../lib/validation.js';
@@ -207,7 +208,8 @@ export function duplicateUserIdError(): AppError {
 }
 
 /** 같은 아이디(대소문자·앞뒤 공백 무시)가 이미 있는지 */
-export async function isUserIdTaken(q: Queryable, usrId: string): Promise<boolean> {
+export async function isUserIdTaken(q: Queryable, usrId: string, now = new Date()): Promise<boolean> {
+  if (await loginDeleted(q, usrId, now)) return true;
   const { rows } = await q.query<{ taken: boolean }>(
     'SELECT EXISTS (SELECT 1 FROM public.sys_app_usr_mng WHERE lower(btrim(usr_id)) = lower($1)) AS taken',
     [usrId],
@@ -226,6 +228,7 @@ export interface PendingUserValues {
   roleId: string | null;
   /** 'YYYY-MM-DD' (KST 오늘, lib/kst.ts todayKst(clock.now())) */
   joinYmd: string;
+  now?: Date;
 }
 
 /**
@@ -236,7 +239,7 @@ export async function insertPendingUser(db: Db, input: ValidRegistration, values
   try {
     await db.tx(async (q) => {
       await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`ckp_app:register:${input.usrId.toLowerCase()}`]);
-      if (await isUserIdTaken(q, input.usrId)) throw duplicateUserIdError();
+      if (await isUserIdTaken(q, input.usrId, values.now)) throw duplicateUserIdError();
       await q.query(
         `INSERT INTO public.sys_app_usr_mng (usr_id, usr_pwd, usr_nam, phone, email, cpy_nam, apr_yn, join_ymd, role_id)
          VALUES ($1, $2, $3, $4, $5, $6, 'N', $7::date, $8)`,

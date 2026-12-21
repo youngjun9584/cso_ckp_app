@@ -1,3 +1,4 @@
+import { lockAccount } from '../users/deletion.js';
 /**
  * EDI 사진 업로드 원장 (ckp_app_edi_upload). DESIGN §3.2, §5.7
  *  - (usr_id, client_photo_id) 유일: 같은 사진 재업로드는 기존 행 반환(reused)
@@ -100,7 +101,9 @@ export async function storeNewUpload(
 
   let inserted: UploadRow | undefined;
   try {
-    const { rows } = await db.query<UploadRow>(
+    const { rows } = await db.tx(async (q) => {
+      await lockAccount(q, input.usrId);
+      return q.query<UploadRow>(
       `INSERT INTO public.ckp_app_edi_upload AS u
               (upload_id, usr_id, client_photo_id, storage_driver, object_key, thumb_key, public_url, content_type,
                bytes, width, height, sha256, status, created_at, used_at)
@@ -128,6 +131,7 @@ export async function storeNewUpload(
         input.now,
       ],
     );
+    });
     inserted = rows[0];
   } catch (err) {
     await removeObjects();

@@ -6,6 +6,7 @@
  */
 import type { FastifyInstance } from 'fastify';
 import type { RouteOptions } from '../app.js';
+import { loginDeleted } from '../domain/users/deletion.js';
 import { resolveFileImage } from '../domain/edi/images.js';
 import { AppError } from '../lib/errors.js';
 import { isApproved } from '../services/users.js';
@@ -21,6 +22,7 @@ export default async function filesRoutes(app: FastifyInstance, opts: RouteOptio
     const payload = token && !token.includes('/') ? deps.tokens.verifyFileToken(token) : null;
     if (!payload) throw new AppError('NOT_FOUND', FILE_NOT_FOUND_MESSAGE);
 
+    if (await loginDeleted(deps.db, payload.u, deps.clock.now())) throw new AppError('NOT_FOUND', FILE_NOT_FOUND_MESSAGE);
     const owner = await app.userStatusCache.get(payload.u);
     if (!owner || !isApproved(owner.aprYn)) throw new AppError('NOT_FOUND', FILE_NOT_FOUND_MESSAGE);
 

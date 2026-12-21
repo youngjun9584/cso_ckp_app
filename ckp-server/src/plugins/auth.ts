@@ -10,6 +10,7 @@
  * - 업로드처럼 사용자 기준 rate limit 이 필요한 라우트는 userRateLimitKey(app) 를 keyGenerator 로 쓴다.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { loginDeleted } from '../domain/users/deletion.js';
 import type { AuthUser } from '../contract.js';
 import type { RouteDeps } from '../app.js';
 import type { Clock } from '../lib/clock.js';
@@ -121,6 +122,7 @@ export function setupAuth(app: FastifyInstance, deps: RouteDeps, opts: SetupAuth
       if (err instanceof TokenError && err.reason === 'expired') throw unauthorized(AUTH_MESSAGES.expired, 'TOKEN_EXPIRED');
       throw unauthorized(AUTH_MESSAGES.invalid, 'TOKEN_INVALID');
     }
+    if (await loginDeleted(deps.db, usrId, deps.clock.now())) throw unauthorized(AUTH_MESSAGES.userNotFound, 'USER_NOT_FOUND');
     const row = await cache.get(usrId);
     if (!row) throw unauthorized(AUTH_MESSAGES.userNotFound, 'USER_NOT_FOUND');
     if (!isApproved(row.aprYn)) throw notApprovedError(row.aprYn);
