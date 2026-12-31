@@ -2,7 +2,7 @@
   "expo": {
     "name": "CKP",
     "slug": "ckp",
-    "version": "1.0.0",
+    "version": "1.0.2",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "ckp",
@@ -19,7 +19,8 @@
           "ko"
         ],
         "CFBundleAllowMixedLocalizations": true
-      }
+      },
+      "buildNumber": "6"
     },
     "locales": {
       "ko": {
@@ -50,6 +51,7 @@
       "backgroundColor": "#F3F5F8"
     },
     "plugins": [
+      "./plugins/withSceneLifecycle",
       "expo-router",
       [
         "expo-splash-screen",

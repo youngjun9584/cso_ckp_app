@@ -4,7 +4,7 @@
  * 회원가입은 meta.features.selfRegistration 이 false 가 아니면 버튼으로 노출한다.
  */
 import { useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, type TextInput } from 'react-native';
+import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, View, type TextInput } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
@@ -226,6 +226,7 @@ export default function LoginScreen() {
       {notice ? <FormBanner tone={notice.tone} title={notice.title} message={notice.message} live /> : null}
 
       <View style={styles.actions}>
+        <Button title="계정 삭제 (승인 대기 포함)" variant="secondary" onPress={() => { void Linking.openURL('https://api.ckpno1.com/delete-account.html').catch(() => alertDialog({ title: '페이지를 열 수 없습니다', message: '잠시 후 다시 시도해 주세요.' })); }} />
         <GradientButton title={loading ? '로그인 중…' : '로그인'} icon="log-in-outline" loading={loading} onPress={() => void submit()} />
         {features.selfRegistration !== false ? (
           <Button

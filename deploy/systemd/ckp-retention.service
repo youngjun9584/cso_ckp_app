@@ -1,0 +1,9 @@
+[Unit]
+Description=Remove expired data of deleted CKP accounts
+After=network-online.target
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/opt/ckp/ckp-server
+ExecStart=/usr/local/bin/node --env-file=/opt/ckp/ckp-server/.env dist/scripts/purge-deleted-accounts.js
+TimeoutStartSec=300

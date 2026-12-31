@@ -21,7 +21,7 @@ export default function AccountScreen() {
 
   async function openPrivacyPage(path: 'privacy.html' | 'delete-account.html') {
     try {
-      await Linking.openURL(`https://ckpno1.com/${path}`);
+      await Linking.openURL(`https://api.ckpno1.com/${path}`);
     } catch {
       toast.info('페이지를 열지 못했습니다. ckpno1.com에서 다시 시도하거나 peopleusdeveloper@gmail.com으로 문의해 주세요.');
     }

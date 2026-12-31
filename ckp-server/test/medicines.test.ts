@@ -11,10 +11,10 @@ import { createTestApp, testConfig, type TestContext } from './helpers.js';
 let t: TestContext;
 let auth: { authorization: string };
 
-const SUMMARY_KEYS = ['code', 'company', 'fee', 'imageUrl', 'inHouse', 'ingredient', 'name', 'packing', 'price', 'priceText'].sort();
+const SUMMARY_KEYS = ['code', 'company', 'contrastMedicine', 'fee', 'imageUrl', 'inHouse', 'ingredient', 'name', 'packing', 'price', 'priceText'].sort();
 const DETAIL_KEYS = [
   ...SUMMARY_KEYS,
-  'additives', 'contrastMedicine', 'medicineClass', 'note', 'regYmd', 'settlement', 'type1', 'type2', 'welfareCode',
+  'additives', 'medicineClass', 'note', 'regYmd', 'settlement', 'type1', 'type2', 'welfareCode',
 ].sort();
 
 /** 테스트 전용 추가 행 (LIKE 이스케이프·가격·이미지·정렬 확인용) */
